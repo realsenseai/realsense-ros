@@ -548,7 +548,7 @@ User can set the camera name and camera namespace, to distinguish between camera
     - No texture: `pointcloud.stream_filter` set to color or none gives an XYZ cloud (an info message says that the device XYZRGB is not available yet), set to infrared the node stops at startup. `pointcloud.stream_format_filter` and `pointcloud.stream_index_filter` are ignored, and `~/depth/color/uvmap` is not published.
     - `pointcloud.ordered_pc:=false` (default): points with z <= 0 are dropped, `height` is 1 and `is_dense` is true. `pointcloud.ordered_pc:=true`: the cloud keeps the profile's width x height and `is_dense` is false, invalid points are written as 0,0,0.
     - `clip_distance` (when positive) removes the points with z above it, or sets them to 0,0,0 with `pointcloud.ordered_pc:=true`.
-    - The stream resolution and rate are selected with `depth_mapping_camera.point_cloud_profile` (`<width>x<height>x<fps>`).
+    - The stream resolution and rate are selected with `perception.point_cloud_profile` on D585 (`depth_mapping_camera.point_cloud_profile` on D585S) (`<width>x<height>x<fps>`).
     - Color stays enabled by default (`enable_color:=true`) and is not used by the device pointcloud; disable it with `enable_color:=false` unless it is needed, since some FW versions fail when Color runs together with a high resolution device pointcloud profile (for example 1280x720).
     - For example: `ros2 launch realsense2_camera rs_launch.py pointcloud.enable:=true pointcloud.source:=device enable_depth:=false enable_color:=false`
 - **occupancy_occupied_threshold**:
