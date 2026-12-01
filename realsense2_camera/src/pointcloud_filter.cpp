@@ -47,7 +47,7 @@ void PointcloudFilter::setParameters()
     rcl_interfaces::msg::ParameterDescriptor source_descriptor;
     source_descriptor.description = "Where the pointcloud is built. Available options are:\n"
                                     + POINTCLOUD_SOURCE_HOST + " : on the host, from the Depth stream (default)\n"
-                                    + POINTCLOUD_SOURCE_DEVICE + " : by the device (D585 Depth Mapping sensor), requires enable_depth:=false";
+                                    + POINTCLOUD_SOURCE_DEVICE + " : by the device (D585 Depth Mapping sensor)";
     _source = _params.getParameters()->setParam<std::string>(param_name, POINTCLOUD_SOURCE_HOST,
                                                              std::function<void(const rclcpp::Parameter&)>(), source_descriptor);
     _parameters_names.push_back(param_name);
@@ -265,7 +265,7 @@ void PointcloudFilter::Publish(rs2::points pc, const rclcpp::Time& t, const rs2:
     }
 }
 
-void PointcloudFilter::PublishDevice(rs2::points pc, const rclcpp::Time& t, const std::string& frame_id, float clip_distance)
+void PointcloudFilter::PublishDevice(rs2::frame pc, const rclcpp::Time& t, const std::string& frame_id, float clip_distance)
 {
     {
         std::lock_guard<std::mutex> lock_guard(_mutex_publisher);
@@ -273,8 +273,8 @@ void PointcloudFilter::PublishDevice(rs2::points pc, const rclcpp::Time& t, cons
             return;
     }
 
-    // The device cloud has no intrinsics and no texture coordinates: it is the bare W x H XYZ32F vertex array,
-    // so the geometry comes from the stream profile.
+    // The device cloud has no intrinsics and no texture coordinates: it is the bare W x H array of XYZ32F or
+    // XYZRGB32F points, so the geometry comes from the stream profile.
     if (!pc.get_profile().is<rs2::video_stream_profile>())
     {
         RCLCPP_WARN_THROTTLE(_logger, *_node.get_clock(), 5000,
@@ -284,35 +284,32 @@ void PointcloudFilter::PublishDevice(rs2::points pc, const rclcpp::Time& t, cons
     const rs2::video_stream_profile profile = pc.get_profile().as<rs2::video_stream_profile>();
     const size_t width = static_cast<size_t>(profile.width());
     const size_t height = static_cast<size_t>(profile.height());
-    if (profile.format() != RS2_FORMAT_XYZ32F || pc.size() != width * height)
+    const rs2::colored_points colored_pc(pc);
+    const rs2::points xyz_pc(pc);
+    const size_t size = colored_pc ? colored_pc.size() : xyz_pc.size();
+    if (size != width * height)
     {
         RCLCPP_WARN_THROTTLE(_logger, *_node.get_clock(), 5000,
-                             "Device point cloud frame dropped: format %s, %zu points (expected XYZ32F, %zu x %zu points)",
-                             rs2_format_to_string(profile.format()), pc.size(), width, height);
+                             "Device point cloud frame dropped: format %s, %zu points (expected XYZ32F or XYZRGB32F, %zu x %zu points)",
+                             rs2_format_to_string(profile.format()), size, width, height);
         return;
     }
 
     static_assert(sizeof(rs2::vertex) == devicepcl::VERTEX_SIZE, "rs2::vertex must be a packed float3");
+    static_assert(sizeof(rs2::colored_vertex) == devicepcl::COLORED_VERTEX_SIZE, "rs2::colored_vertex must be float3 + 4 bytes");
     const bool ordered_pc(_ordered_pc);   // may be changed at runtime: use one value for the whole frame
 
     sensor_msgs::msg::PointCloud2::UniquePtr msg_pointcloud = std::make_unique<sensor_msgs::msg::PointCloud2>();
 
-    // Same fields as the host "xyz" cloud (x@0, y@4, z@8, FLOAT32; point_step 16).
-    const char* field_names[] = {"x", "y", "z"};
-    for (uint32_t i = 0; i < 3; ++i)
-    {
-        sensor_msgs::msg::PointField field;
-        field.name = field_names[i];
-        field.offset = i * static_cast<uint32_t>(sizeof(float));
-        field.datatype = sensor_msgs::msg::PointField::FLOAT32;
-        field.count = 1;
-        msg_pointcloud->fields.push_back(field);
-    }
-    msg_pointcloud->is_bigendian = false;
-    msg_pointcloud->point_step = devicepcl::POINT_STEP;
+    // Same fields as the host cloud: "xyz" (x@0, y@4, z@8, FLOAT32; point_step 16), then rgb@16 for XYZRGB.
+    sensor_msgs::PointCloud2Modifier modifier(*msg_pointcloud);
+    modifier.setPointCloud2FieldsByString(1, "xyz");
+    if (colored_pc)
+        msg_pointcloud->point_step = addPointField(*msg_pointcloud, "rgb", 1, sensor_msgs::msg::PointField::FLOAT32, msg_pointcloud->point_step);
 
-    const size_t count = devicepcl::repackXyz(reinterpret_cast<const float*>(pc.get_vertices()), pc.size(),
-                                              ordered_pc, clip_distance, msg_pointcloud->data);
+    const void* points = colored_pc ? static_cast<const void*>(colored_pc.get_colored_vertices()) : xyz_pc.get_vertices();
+    const size_t count = devicepcl::repack(points, size, colored_pc, ordered_pc, clip_distance, _allow_no_texture_points,
+                                           msg_pointcloud->data);
     if (ordered_pc)
     {
         msg_pointcloud->width = static_cast<uint32_t>(width);

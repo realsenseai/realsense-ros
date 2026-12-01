@@ -99,18 +99,8 @@ void ProfilesManager::registerSensorUpdateParam(std::string template_name,
                 params[sip] = std::make_shared<T>(sip_default_profiles.count(sip) ? value : T{});
         }
         std::shared_ptr<T> param = params[sip];
-        _params.getParameters()->setParam<T>(param_name, *(params[sip]), [this, sip, param_name, param, update_sensor_func](const rclcpp::Parameter& parameter)
+        _params.getParameters()->setParam<T>(param_name, *(params[sip]), [param, update_sensor_func](const rclcpp::Parameter& parameter)
                 {
-                    if (_enable_blocker && parameter.get_type() == rclcpp::ParameterType::PARAMETER_BOOL && parameter.as_bool())
-                    {
-                        const std::string reason(_enable_blocker(sip.first));
-                        if (!reason.empty())
-                        {
-                            ROS_ERROR_STREAM("Can't set " << param_name << " to true: " << reason);
-                            _params.getParameters()->queueSetRosValue(param_name, *param);
-                            return;
-                        }
-                    }
                     *param = parameter.get_value<T>();
                     update_sensor_func();
                 });
@@ -255,16 +245,6 @@ bool ProfilesManager::hasSIP(const stream_index_pair& sip) const
     return (_enabled_profiles.find(sip) != _enabled_profiles.end());
 }
 
-bool ProfilesManager::isStreamEnabled(rs2_stream stream_type) const
-{
-    for (const auto& enabled_profile : _enabled_profiles)
-    {
-        if (enabled_profile.first.first == stream_type && *(enabled_profile.second))
-            return true;
-    }
-    return false;
-}
-
 bool ProfilesManager::enableOnlyStream(rs2_stream stream_type)
 {
     bool found(false);
@@ -326,6 +306,39 @@ bool VideoProfilesManager::isWantedProfile(const rs2::stream_profile& profile)
 {
     stream_index_pair sip = {profile.stream_type(), profile.stream_index()};
     return isSameProfileValues(profile, _width[sip.first], _height[sip.first], _fps[sip.first], _formats[sip]);
+}
+
+bool VideoProfilesManager::selectFormat(rs2_stream stream_type, rs2_format format)
+{
+    // This format's profile at the current width x height x fps, else at the current width x height, else the first one.
+    auto rank = [&](const rs2::video_stream_profile& p)
+    {
+        return (p.width() == _width[stream_type] && p.height() == _height[stream_type]) ? 1 + (p.fps() == _fps[stream_type]) : 0;
+    };
+    rs2::video_stream_profile best;
+    for (const auto& profile : _all_profiles)
+    {
+        if (profile.stream_type() == stream_type && profile.format() == format &&
+            (!best || rank(profile.as<rs2::video_stream_profile>()) > rank(best)))
+            best = profile.as<rs2::video_stream_profile>();
+    }
+    if (!best)
+        return false;
+
+    const stream_index_pair sip(stream_type, best.stream_index());
+    _formats[sip] = format;
+    std::string value(rs2_format_to_string(format));
+    _params.getParameters()->setRosParamValue(_module_name + "." + STREAM_NAME(sip) + "_format", &value);
+    if (rank(best) < 2)
+    {
+        _width[stream_type] = best.width();
+        _height[stream_type] = best.height();
+        _fps[stream_type] = best.fps();
+        value = std::to_string(best.width()) + "x" + std::to_string(best.height()) + "x" + std::to_string(best.fps());
+        _params.getParameters()->setRosParamValue(_module_name + "." + create_graph_resource_name(ros_stream_to_string(stream_type)) + "_profile", &value);
+        ROS_INFO_STREAM(STREAM_NAME(sip) << ": no " << format << " profile at the requested width x height x fps, using " << value);
+    }
+    return true;
 }
 
 void VideoProfilesManager::registerProfileParameters(std::vector<stream_profile> all_profiles, std::function<void()> update_sensor_func)
