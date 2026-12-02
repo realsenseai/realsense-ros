@@ -211,7 +211,7 @@ void BaseRealSenseNode::calcAndAppendTransformMsgs(const rs2::stream_profile& pr
 
     if (profile.is<rs2::video_stream_profile>() &&
                 profile.stream_type() != RS2_STREAM_DEPTH &&
-                profile.stream_index() == 1)
+                (profile.stream_index() == 1 || (profile.stream_type() == RS2_STREAM_COLOR && profile.stream_index() == 2)))
     {
         append_static_tf_msg(transform_ts_, trans, Q, BASE_FRAME_ID, ALIGNED_DEPTH_TO_FRAME_ID(sip));
         append_static_tf_msg(transform_ts_, zero_trans, quaternion_optical, 
@@ -234,7 +234,7 @@ void BaseRealSenseNode::eraseTransformMsgs(const stream_index_pair& sip, const r
 
     if (profile.is<rs2::video_stream_profile>() &&
                 profile.stream_type() != RS2_STREAM_DEPTH &&
-                profile.stream_index() == 1)
+                (profile.stream_index() == 1 || (profile.stream_type() == RS2_STREAM_COLOR && profile.stream_index() == 2)))
     {
         erase_static_tf_msg(BASE_FRAME_ID, ALIGNED_DEPTH_TO_FRAME_ID(sip));
         erase_static_tf_msg(ALIGNED_DEPTH_TO_FRAME_ID(sip), OPTICAL_FRAME_ID(sip));

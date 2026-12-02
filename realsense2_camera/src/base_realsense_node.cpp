@@ -582,7 +582,8 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
         rs2::video_frame original_infra2_frame = frameset.get_infrared_frame(2);
 
         // rs2::align aligns depth to the first color frame in the set: Color on most cameras, Color 1 where color
-        // comes from the stereo imagers (D401, D405). Aligned depth and RGBD are published under that stream.
+        // comes from the stereo imagers (D401, D405). With two color streams (dual RGB, D585 2C) the set is ordered
+        // by stream, so it can be Color 2. Aligned depth and RGBD are published under that stream.
         stream_index_pair aligned_color = COLOR;
         rs2::video_frame aligned_color_frame = original_color_frame;
         for (auto it = frameset.begin(); it != frameset.end(); ++it)
@@ -635,7 +636,7 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
                 {
                     if (sent_depth_frame) continue;
                     sent_depth_frame = true;
-                    if (original_color_frame && _align_depth_filter->is_enabled())
+                    if (aligned_color_frame && _align_depth_filter->is_enabled())
                     {
                         publishFrame(f, t, aligned_color, _depth_aligned_image, _depth_aligned_info_publisher, _depth_aligned_image_publishers, false);
                         continue;
@@ -660,7 +661,7 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
 
             // Publish RGBD only if rgbd enabled and both depth and color frames exist.
             // On this line we already know original_depth_frame is valid.
-            if(_enable_rgbd && original_color_frame)
+            if(_enable_rgbd && aligned_color_frame)
             {
                 auto color_format = aligned_color_frame.get_profile().format();
                 auto depth_format = original_depth_frame.get_profile().format();
@@ -788,21 +789,23 @@ rclcpp::Time BaseRealSenseNode::frameSystemTimeSec(rs2::frame frame)
 
 void BaseRealSenseNode::updateProfilesStreamCalibData(const std::vector<rs2::stream_profile>& profiles)
 {
-    std::shared_ptr<rs2::stream_profile> left_profile;
-    std::shared_ptr<rs2::stream_profile> right_profile;
+    // stream index: 1=left, 2=right - paired within one stream type: infrared, and color where it comes from the
+    // stereo imagers (D401, D405, D585 2C), so infra2 is never paired with color1
+    std::map<rs2_stream, std::pair<std::shared_ptr<rs2::stream_profile>, std::shared_ptr<rs2::stream_profile>>> stereo;
     for (auto& profile : profiles)
     {
         if (profile.is<rs2::video_stream_profile>())
         {
             updateStreamCalibData(profile.as<rs2::video_stream_profile>());
 
-            // stream index: 1=left, 2=right
-            if (profile.stream_index() == 1) { left_profile = std::make_shared<rs2::stream_profile>(profile); }
-            if (profile.stream_index() == 2) { right_profile = std::make_shared<rs2::stream_profile>(profile);  }
+            if (profile.stream_index() == 1) { stereo[profile.stream_type()].first = std::make_shared<rs2::stream_profile>(profile); }
+            if (profile.stream_index() == 2) { stereo[profile.stream_type()].second = std::make_shared<rs2::stream_profile>(profile); }
         }
     }
-    if (left_profile && right_profile) {
-        updateExtrinsicsCalibData(left_profile->as<rs2::video_stream_profile>(), right_profile->as<rs2::video_stream_profile>());
+    for (auto& pair : stereo)
+    {
+        if (pair.second.first && pair.second.second)
+            updateExtrinsicsCalibData(pair.second.first->as<rs2::video_stream_profile>(), pair.second.second->as<rs2::video_stream_profile>());
     }
 }
 
