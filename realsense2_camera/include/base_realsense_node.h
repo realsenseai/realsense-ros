@@ -68,6 +68,7 @@
 #endif
 
 #include <queue>
+#include <stdexcept>
 #include <mutex>
 #include <atomic>
 #include <thread>
@@ -92,6 +93,14 @@ using realsense2_camera_msgs::msg::RGBD;
 namespace realsense2_camera
 {
     typedef std::pair<rs2_stream, int> stream_index_pair;
+
+    // Thrown when the node parameters request a combination that can never run (e.g. pointcloud.source=device
+    // together with enable_depth=true). The node factory exits instead of leaving a half initialized node up.
+    class InvalidConfigurationError : public std::runtime_error
+    {
+    public:
+        using std::runtime_error::runtime_error;
+    };
 
     class image_publisher; // forward declaration
 
@@ -252,6 +261,16 @@ namespace realsense2_camera
                 double          m_time_ns;
         };
 
+        struct SensorChanges
+        {
+            bool align_depth_changed = false;
+    #if defined (ACCELERATE_GPU_WITH_GLSL)
+            bool gpu_acceleration_changed = false;
+            bool gpu_acceleration_enabled = false;
+    #endif
+        };
+
+
         void getParameters();
         void setDynamicParams();
         void clearParameters();
@@ -260,6 +279,7 @@ namespace realsense2_camera
         void setupPublishers();
         void enable_devices();
         void setupFilters();
+        void setupDevicePointCloud();
         uint64_t millisecondsToNanoseconds(double timestamp_ms);
         rclcpp::Time frameSystemTimeSec(rs2::frame frame);
         cv::Mat& fix_depth_scale(const cv::Mat& from_image, cv::Mat& to_image);
@@ -272,6 +292,7 @@ namespace realsense2_camera
         void startDynamicTf();
         void publishDynamicTransforms();
         void publishPointCloud(rs2::points f, const rclcpp::Time& t, const rs2::frameset& frameset);
+        void publishDevicePointCloud(rs2::points f, const rclcpp::Time& t);
         void publishOccupancyFrame(rs2::frame f, const rclcpp::Time& t);
         // Publishes a pure-payload (RSDEV-14426) occupancy frame. Returns false when the
         // frame lacks the pure-payload metadata set, so the caller can fall through to the
@@ -335,9 +356,9 @@ namespace realsense2_camera
         void publish_temperature();
         void setAvailableSensors();
         void setCallbackFunctions();
-        void updateSensors();
-        void startUpdatedSensors();
-        void stopRequiredSensors();
+        void updateSensors(const SensorChanges& changes);
+        void startUpdatedSensors(const SensorChanges& changes);
+        void stopRequiredSensors(const SensorChanges& changes);
         void publishServices();
         void publishActions();
         void startPublishers(const std::vector<rs2::stream_profile>& profiles, const RosSensor& sensor);

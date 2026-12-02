@@ -33,9 +33,10 @@ void BaseRealSenseNode::setup()
     setAvailableSensors();
     SetBaseStream();
     setupFilters();
+    setupDevicePointCloud();
     setCallbackFunctions();
+    updateSensors(SensorChanges{});
     monitoringProfileChanges();
-    updateSensors();
     publishServices();
     publishActions();
 }
@@ -62,20 +63,36 @@ void BaseRealSenseNode::monitoringProfileChanges()
                                 ))
             {
                 ROS_DEBUG("Profile has changed");
+
+                // Consume only this batch under the lock. Changes arriving during the
+                // sensor update remain pending for the next iteration.
+                const SensorChanges changes{
+                    _is_align_depth_changed,
+                    #if defined (ACCELERATE_GPU_WITH_GLSL)
+                        _is_accelerate_gpu_with_glsl_changed,
+                        _accelerate_gpu_with_glsl,
+                    #endif
+                };
+                _is_profile_changed = false;
+                _is_align_depth_changed = false;
+                #if defined (ACCELERATE_GPU_WITH_GLSL)
+                    _is_accelerate_gpu_with_glsl_changed = false;
+                #endif
+
+                lock.unlock();
                 try
                 {
-                    updateSensors();
+                    updateSensors(changes);
                 }
                 catch(const std::exception& e)
                 {
                     ROS_ERROR_STREAM("Error updating the sensors: " << e.what());
                 }
-                _is_profile_changed = false;
-                _is_align_depth_changed = false;
-
-                #if defined (ACCELERATE_GPU_WITH_GLSL)
-                    _is_accelerate_gpu_with_glsl_changed = false;
-                #endif
+                catch(...)
+                {
+                    ROS_ERROR_STREAM("Unknown error updating the sensors!");
+                }
+                lock.lock();
             }
         }
     };
@@ -226,7 +243,11 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
 
         if (_publish_tf)
         {
-            eraseTransformMsgs(sip, profile);
+            // The device point cloud is published in the depth optical frame: its TF is the depth one (see startUpdatedSensors).
+            if (profile.stream_type() == RS2_STREAM_POINT_CLOUD)
+                eraseTransformMsgs(DEPTH, _base_profile);
+            else
+                eraseTransformMsgs(sip, profile);
         }
     }
 }
@@ -265,6 +286,11 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                 // and not a normal image publisher
                  _labeled_pointcloud_publisher = _node.create_publisher<sensor_msgs::msg::PointCloud2>("~/labeled_point_cloud/points",
                     rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos),qos));
+            }
+            else if(profile.stream_type() == RS2_STREAM_POINT_CLOUD)
+            {
+                // device point cloud (pointcloud.source=device): published as PointCloud2 by the pointcloud filter
+                // on "~/depth/color/points", so there is no image / camera info publisher for it.
             }
             else
             {
@@ -415,22 +441,23 @@ void BaseRealSenseNode::startRGBDPublisherIfNeeded()
     }
 }
 
-void BaseRealSenseNode::updateSensors()
+void BaseRealSenseNode::updateSensors(const SensorChanges& changes)
 {
     std::lock_guard<std::mutex> lock_guard(_update_sensor_mutex);
+
     try{
-        stopRequiredSensors();
+        stopRequiredSensors(changes);
 
         #if defined (ACCELERATE_GPU_WITH_GLSL)
-            if (_is_accelerate_gpu_with_glsl_changed)
+            if (changes.gpu_acceleration_changed)
             {
                 shutdownOpenGLProcessing();
 
-                initOpenGLProcessing(_accelerate_gpu_with_glsl);
+                initOpenGLProcessing(changes.gpu_acceleration_enabled);
             }
         #endif
 
-        startUpdatedSensors();
+        startUpdatedSensors(changes);
     }
     catch(const std::exception& ex)
     {
@@ -444,7 +471,7 @@ void BaseRealSenseNode::updateSensors()
     }
 }
 
-void BaseRealSenseNode::stopRequiredSensors()
+void BaseRealSenseNode::stopRequiredSensors(const SensorChanges& changes)
 {
     try{
         for(auto&& sensor : _available_ros_sensors)
@@ -459,16 +486,16 @@ void BaseRealSenseNode::stopRequiredSensors()
             // do all updates if profile has been changed, or if the align depth filter or gpu acceleration status has been changed
             // and we are on a video sensor. TODO: explore better options to monitor and update changes
             // without resetting the whole sensors and topics.
-            if (is_profile_changed || (is_video_sensor && (_is_align_depth_changed
+            if (is_profile_changed || (is_video_sensor && (changes.align_depth_changed
                                                                 #if defined (ACCELERATE_GPU_WITH_GLSL)
-                                                                    || _is_accelerate_gpu_with_glsl_changed
+                                                                    || changes.gpu_acceleration_changed
                                                                 #endif
                                                             )))
             {
                 std::vector<stream_profile> active_profiles = sensor->get_active_streams();
                 if (is_profile_changed
                         #if defined (ACCELERATE_GPU_WITH_GLSL)
-                            || _is_accelerate_gpu_with_glsl_changed
+                            || changes.gpu_acceleration_changed
                         #endif
                     )
                 {
@@ -493,7 +520,7 @@ void BaseRealSenseNode::stopRequiredSensors()
     }
 }
 
-void BaseRealSenseNode::startUpdatedSensors()
+void BaseRealSenseNode::startUpdatedSensors(const SensorChanges& changes)
 {
     try{
         for(auto&& sensor : _available_ros_sensors)
@@ -505,9 +532,9 @@ void BaseRealSenseNode::startUpdatedSensors()
             bool is_profile_changed(sensor->getUpdatedProfiles(wanted_profiles));
             bool is_video_sensor = (sensor->is<rs2::depth_sensor>() || sensor->is<rs2::color_sensor>());
 
-            if (is_profile_changed || (is_video_sensor && (_is_align_depth_changed
+            if (is_profile_changed || (is_video_sensor && (changes.align_depth_changed
                                                                 #if defined (ACCELERATE_GPU_WITH_GLSL)
-                                                                    || _is_accelerate_gpu_with_glsl_changed
+                                                                    || changes.gpu_acceleration_changed
                                                                 #endif
                                                             )))
             {
@@ -520,13 +547,15 @@ void BaseRealSenseNode::startUpdatedSensors()
                         std::lock_guard<std::mutex> lock_guard(_publish_tf_mutex);
                         for (auto &profile : wanted_profiles)
                         {
-                            calcAndAppendTransformMsgs(profile, _base_profile);
+                            // The device point cloud is published in the depth optical frame, which exists in TF even when
+                            // Depth is not streaming (enable_depth:=false).
+                            calcAndAppendTransformMsgs(profile.stream_type() == RS2_STREAM_POINT_CLOUD ? _base_profile : profile, _base_profile);
                         }
                     }
 
                     if (is_profile_changed
                             #if defined (ACCELERATE_GPU_WITH_GLSL)
-                                || _is_accelerate_gpu_with_glsl_changed
+                                || changes.gpu_acceleration_changed
                             #endif
                         )
                     {
