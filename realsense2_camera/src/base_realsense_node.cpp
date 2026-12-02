@@ -581,6 +581,20 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
         rs2::video_frame original_color_frame = frameset.get_color_frame();
         rs2::video_frame original_infra2_frame = frameset.get_infrared_frame(2);
 
+        // rs2::align aligns depth to the first color frame in the set: Color on most cameras, Color 1 where color
+        // comes from the stereo imagers (D401, D405). Aligned depth and RGBD are published under that stream.
+        stream_index_pair aligned_color = COLOR;
+        rs2::video_frame aligned_color_frame = original_color_frame;
+        for (auto it = frameset.begin(); it != frameset.end(); ++it)
+        {
+            if ((*it).get_profile().stream_type() == RS2_STREAM_COLOR)
+            {
+                aligned_color_frame = (*it).as<rs2::video_frame>();
+                aligned_color = { RS2_STREAM_COLOR, aligned_color_frame.get_profile().stream_index() };
+                break;
+            }
+        }
+
         ROS_DEBUG("num_filters: %d", static_cast<int>(_filters.size()));
         for (auto filter_it : _filters)
         {
@@ -623,7 +637,7 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
                     sent_depth_frame = true;
                     if (original_color_frame && _align_depth_filter->is_enabled())
                     {
-                        publishFrame(f, t, COLOR, _depth_aligned_image, _depth_aligned_info_publisher, _depth_aligned_image_publishers, false);
+                        publishFrame(f, t, aligned_color, _depth_aligned_image, _depth_aligned_info_publisher, _depth_aligned_image_publishers, false);
                         continue;
                     }
                     if (original_infra2_frame && _align_depth_filter->is_enabled())
@@ -648,9 +662,9 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
             // On this line we already know original_depth_frame is valid.
             if(_enable_rgbd && original_color_frame)
             {
-                auto color_format = original_color_frame.get_profile().format();
+                auto color_format = aligned_color_frame.get_profile().format();
                 auto depth_format = original_depth_frame.get_profile().format();
-                publishRGBD(_images[COLOR], color_format, _depth_aligned_image[COLOR], depth_format, t);
+                publishRGBD(_images[aligned_color], color_format, _depth_aligned_image[aligned_color], depth_format, t, aligned_color);
             }  
         }
     }
@@ -1485,7 +1499,8 @@ void BaseRealSenseNode::publishRGBD(
     const rs2_format& color_format,
     const cv::Mat& depth_cv_matrix,
     const rs2_format& depth_format,
-    const rclcpp::Time& t)
+    const rclcpp::Time& t,
+    const stream_index_pair& color)
 {
     if (_rgbd_publisher && 0 != _rgbd_publisher->get_subscription_count())
     {
@@ -1497,17 +1512,17 @@ void BaseRealSenseNode::publishRGBD(
 
         realsense2_camera_msgs::msg::RGBD::UniquePtr msg(new realsense2_camera_msgs::msg::RGBD());
 
-        msg->rgb_camera_info = _camera_info.at(COLOR);
+        msg->rgb_camera_info = _camera_info.at(color);
         msg->depth_camera_info = _camera_info.at(DEPTH);
 
         auto depth_stream_index_pair = DEPTH;
         if (_align_depth_filter->is_enabled())
         {
-            depth_stream_index_pair = COLOR;
-            msg->depth_camera_info = _camera_info.at(COLOR);
+            depth_stream_index_pair = color;
+            msg->depth_camera_info = _camera_info.at(color);
         }
 
-        bool rgb_message_filled = fillROSImageMsgAndReturnStatus(rgb_cv_matrix, COLOR, rgb_width, rgb_height, color_format, t, &msg->rgb);
+        bool rgb_message_filled = fillROSImageMsgAndReturnStatus(rgb_cv_matrix, color, rgb_width, rgb_height, color_format, t, &msg->rgb);
         if(!rgb_message_filled)
         {
             ROS_ERROR_STREAM("Failed to fill rgb message inside RGBD message");

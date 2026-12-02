@@ -396,6 +396,18 @@ void VideoProfilesManager::registerVideoSensorParams(std::set<stream_index_pair>
                 {
                     default_profile = sip_default_profiles[COLOR];
                 }
+                else
+                {
+                    // No Color 0 where color comes from the stereo imagers (D401, D405): take the lowest color index
+                    for (auto& sip_default_profile : sip_default_profiles)
+                    {
+                        if (sip_default_profile.first.first == RS2_STREAM_COLOR)
+                        {
+                            default_profile = sip_default_profile.second;
+                            break;
+                        }
+                    }
+                }
                 break;
             case RS2_STREAM_DEPTH:
                 if (sip_default_profiles.find(DEPTH) != sip_default_profiles.end())
