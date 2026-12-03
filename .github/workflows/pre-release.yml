@@ -55,6 +55,6 @@ jobs:
       DOCKER_IMAGE: ros:jazzy-ros-core
 
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #v6.0.2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 #v6.1.0
       - name: industrial_ci
         uses: ros-industrial/industrial_ci@125164b9f1883cdf1858897a7146d1bebf2be5c6 #master as of 2026-04-30, knows lyrical
