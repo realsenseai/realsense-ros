@@ -136,13 +136,6 @@ rcl_interfaces::msg::ParameterDescriptor SensorParams::get_parameter_descriptor(
     }
     else // T is bool or int
     {
-        // set option range values (integers) (suitable for boolean ranges also: [0,1])
-        rcl_interfaces::msg::IntegerRange range;
-        range.from_value = static_cast<int64_t>(option_range.min);
-        range.to_value = static_cast<int64_t>(option_range.max);
-        range.step = static_cast<uint64_t>(option_range.step);
-        parameter_descriptor.integer_range.push_back(range);
-
         if (std::is_same<T, bool>::value) 
         {
             parameter_descriptor.type = rclcpp::PARAMETER_BOOL;
@@ -155,6 +148,13 @@ rcl_interfaces::msg::ParameterDescriptor SensorParams::get_parameter_descriptor(
         else
         {
             parameter_descriptor.type = rclcpp::PARAMETER_INTEGER;
+
+            // set option range values (integers). rclcpp rejects a range on a bool parameter.
+            rcl_interfaces::msg::IntegerRange range;
+            range.from_value = static_cast<int64_t>(option_range.min);
+            range.to_value = static_cast<int64_t>(option_range.max);
+            range.step = static_cast<uint64_t>(option_range.step);
+            parameter_descriptor.integer_range.push_back(range);
 
             // add the default value of this option to the description stream
             description_stream << "Default value: " << static_cast<int64_t>(option_range.def);
