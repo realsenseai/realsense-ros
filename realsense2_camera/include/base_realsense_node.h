@@ -95,7 +95,7 @@ namespace realsense2_camera
     typedef std::pair<rs2_stream, int> stream_index_pair;
 
     // Thrown when the node parameters request a combination that can never run (e.g. pointcloud.source=device
-    // together with enable_depth=true). The node factory exits instead of leaving a half initialized node up.
+    // with an infrared texture). The node factory exits instead of leaving a half initialized node up.
     class InvalidConfigurationError : public std::runtime_error
     {
     public:
@@ -292,7 +292,7 @@ namespace realsense2_camera
         void startDynamicTf();
         void publishDynamicTransforms();
         void publishPointCloud(rs2::points f, const rclcpp::Time& t, const rs2::frameset& frameset);
-        void publishDevicePointCloud(rs2::points f, const rclcpp::Time& t);
+        void publishDevicePointCloud(rs2::frame f, const rclcpp::Time& t);
         void publishOccupancyFrame(rs2::frame f, const rclcpp::Time& t);
         // Publishes a pure-payload (RSDEV-14426) occupancy frame. Returns false when the
         // frame lacks the pure-payload metadata set, so the caller can fall through to the
