@@ -36,10 +36,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ros_distro: [kilted, jazzy, humble]
+        ros_distro: [rolling, lyrical, jazzy, humble]
         include:
-        - ros_distro: 'kilted'
-          os: ubuntu-24.04
+        - ros_distro: 'rolling'
+          os: ubuntu-latest
+        - ros_distro: 'lyrical'
+          os: ubuntu-26.04
         - ros_distro: 'jazzy'
           os: ubuntu-24.04
         - ros_distro: 'humble'
@@ -49,8 +51,10 @@ jobs:
       ROS_DISTRO: ${{ matrix.ros_distro }}
       PRERELEASE: true
       BASEDIR: ${{ github.workspace }}/.work
+      # industrial_ci defaults the prerelease host container to ros:noetic-ros-core (focal, EOL)
+      DOCKER_IMAGE: ros:jazzy-ros-core
 
     steps:
-      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 #v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #v6.0.2
       - name: industrial_ci
-        uses: ros-industrial/industrial_ci@0f4bd2d1b926eac95fd6bc5bd1fcb3051a6e927d #master as of 2026-03-31
+        uses: ros-industrial/industrial_ci@125164b9f1883cdf1858897a7146d1bebf2be5c6 #master as of 2026-04-30, knows lyrical
