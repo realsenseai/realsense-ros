@@ -444,8 +444,9 @@ User can set the camera name and camera namespace, to distinguish between camera
     - Run ```rs-enumerate-devices``` command to know the list of profiles supported by the connected sensors.
 - **enable_*<stream_name>***: 
   - Choose whether to enable a specified stream or not. Default is true for images and false for orientation streams.
-  - <stream_name> can be any of *infra, infra1, infra2, color, depth, gyro, accel*.
+  - <stream_name> can be any of *infra, infra1, infra2, color, color1, color2, depth, gyro, accel*.
   - For example: ```enable_infra1:=true enable_color:=false```
+  - D401, D405 and D585 2C build their color from the two stereo imagers, so their color streams are numbered like infrared: *color1* (left) and *color2* (right, with dual RGB firmware / D585 2C). Use ```enable_color1```, ```depth_module.color1_format``` and the ```color1``` topics for them. Aligned depth is published as ```aligned_depth_to_color1```, or ```aligned_depth_to_color2``` when both color streams are enabled (depth is aligned to the first one in the frameset). D401/D405 used *color* with librealsense releases up to v2.59.x.
 - **enable_sync**:
   - gathers closest frames of different sensors, infra red, color and depth, to be sent with the same timetag.
   - This happens automatically when such filters as pointcloud are enabled.
@@ -686,7 +687,7 @@ These boolean parameters should be true to enable rgbd messages:
 - `enable_rgbd`: enable/disable rgbd topic, changeable during runtime
 - `align_depth.enable`: align depth images to rgb images
 - `enable_sync`: let librealsense sync between frames, and get the frameset with color and depth images combined
-- `enable_color` + `enable_depth`: enable both color and depth sensors
+- `enable_color` + `enable_depth`: enable both color and depth sensors (`enable_color1` on D401/D405/D585 2C)
 
 The current QoS of the topic itself, is the same as Depth and Color streams (SYSTEM_DEFAULT)
 
