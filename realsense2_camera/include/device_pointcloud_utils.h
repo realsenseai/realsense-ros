@@ -21,40 +21,49 @@
 namespace realsense2_camera {
 namespace devicepcl {
 
-// Layout of the XYZ PointCloud2 published for the device point cloud (pointcloud.source=device).
-// Same as the host "xyz" cloud: x@0, y@4, z@8 FLOAT32, 4 bytes of padding up to point_step 16.
+// Layout of the PointCloud2 published for the device point cloud (pointcloud.source=device), the same as the host cloud:
+// XYZ: x@0, y@4, z@8 FLOAT32, 4 bytes of padding up to point_step 16.
+// XYZRGB: the same, then rgb@16 FLOAT32 holding the bytes B,G,R,0; point_step 20.
 constexpr uint32_t POINT_STEP = 16;
-constexpr size_t   VERTEX_SIZE = 3 * sizeof(float);   // the SDK device cloud is a bare float3 array
+constexpr uint32_t RGB_OFFSET = POINT_STEP;
+constexpr uint32_t RGB_POINT_STEP = RGB_OFFSET + 4;
+constexpr size_t   VERTEX_SIZE = 3 * sizeof(float);         // SDK XYZ32F point: x, y, z
+constexpr size_t   COLORED_VERTEX_SIZE = VERTEX_SIZE + 4;   // SDK XYZRGB32F point: x, y, z, then b, g, r, a (a == 0: no color)
 
-// Repack `point_count` float3 vertices (12 B/pt, as delivered by the SDK for RS2_STREAM_POINT_CLOUD)
-// into `out` as 16 B/pt PointCloud2 data.
+// Repack `point_count` SDK device points (RS2_STREAM_POINT_CLOUD) into `out` as PointCloud2 data, XYZ or XYZRGB per `colored`.
 //  * A point is valid when z > 0 and, if clip_distance > 0, z <= clip_distance.
-//  * ordered == false: invalid points are dropped; returns the number of valid points and `out`
-//    holds exactly that many points.
-//  * ordered == true: every slot is kept (point_count points, returned) and an invalid point is
-//    written as 0,0,0, so the W x H geometry of the cloud holds.
+//  * ordered == false: invalid points, and uncolored points unless allow_no_color, are dropped; returns the number of
+//    points kept and `out` holds exactly that many points.
+//  * ordered == true: every slot is kept (point_count points, returned): an invalid point is written as 0,0,0 with
+//    rgb 0, an uncolored one keeps x, y, z with rgb 0, so the W x H geometry of the cloud holds.
 // A non-positive clip_distance means clipping is disabled (the node default is -1, like for Depth).
 // Kept header-only + free of ROS/SDK types so it is unit-testable in isolation.
-inline size_t repackXyz(const float* xyz, size_t point_count, bool ordered, float clip_distance,
-                        std::vector<uint8_t>& out)
+inline size_t repack(const void* points, size_t point_count, bool colored, bool ordered, float clip_distance,
+                     bool allow_no_color, std::vector<uint8_t>& out)
 {
-    // Zero-filled: the padding bytes and the 0,0,0 slots of an ordered cloud.
-    out.assign(point_count * POINT_STEP, 0);
-    uint8_t* dst = out.data();
+    const size_t in_step = colored ? COLORED_VERTEX_SIZE : VERTEX_SIZE;
+    const size_t out_step = colored ? RGB_POINT_STEP : POINT_STEP;
+    // Zero-filled: the padding bytes, the alpha byte and the 0,0,0 slots of an ordered cloud.
+    out.assign(point_count * out_step, 0);
+    const uint8_t* src = static_cast<const uint8_t*>(points);
     size_t valid_count = 0;
-    for (size_t i = 0; i < point_count; ++i, xyz += 3)
+    for (size_t i = 0; i < point_count; ++i, src += in_step)
     {
-        const float z = xyz[2];
+        float z;
+        std::memcpy(&z, src + 2 * sizeof(float), sizeof(z));
         const bool valid = (z > 0.f) && (clip_distance <= 0.f || z <= clip_distance);   // NaN z is invalid
-        if (!valid)
+        const bool has_color = colored && src[VERTEX_SIZE + 3] != 0;
+        if (!valid || (colored && !has_color && !allow_no_color && !ordered))
             continue;
-        const size_t slot = ordered ? i : valid_count;
-        std::memcpy(dst + slot * POINT_STEP, xyz, VERTEX_SIZE);
+        uint8_t* dst = out.data() + (ordered ? i : valid_count) * out_step;
+        std::memcpy(dst, src, VERTEX_SIZE);
+        if (has_color)
+            std::memcpy(dst + RGB_OFFSET, src + VERTEX_SIZE, 3);   // B, G, R; the 4th byte stays 0
         ++valid_count;
     }
     if (ordered)
         return point_count;
-    out.resize(valid_count * POINT_STEP);
+    out.resize(valid_count * out_step);
     return valid_count;
 }
 
