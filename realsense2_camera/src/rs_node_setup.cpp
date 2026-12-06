@@ -281,7 +281,7 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
         std::string stream_name(STREAM_NAME(sip));
 
         rmw_qos_profile_t qos = sensor.getQOS(sip);
-        rmw_qos_profile_t info_qos = (profile.stream_type() == RS2_STREAM_POSE) ? qos : sensor.getInfoQOS(sip);  // the pose has no info topic
+        rmw_qos_profile_t info_qos = sensor.getInfoQOS(sip);
 
         if (profile.is<rs2::video_stream_profile>())
         {

@@ -802,7 +802,7 @@ void BaseRealSenseNode::publishPoseFrame(rs2::frame f, const rclcpp::Time& t)
     msg.twist.twist.linear.x = v[0]; msg.twist.twist.linear.y = v[1]; msg.twist.twist.linear.z = v[2];
     msg.twist.twist.angular.x = w[0]; msg.twist.twist.angular.y = w[1]; msg.twist.twist.angular.z = w[2];
 
-    // Unknown covariance is -1 in the first element (REP 145); the device gives none for the twist
+    // Unknown covariance is -1 in the first element; the device gives none for the twist
     msg.twist.covariance[0] = -1;
     msg.pose.covariance[0] = -1;
     auto cov = getPoseCovariance(pose_frame, 0);
@@ -810,6 +810,7 @@ void BaseRealSenseNode::publishPoseFrame(rs2::frame f, const rclcpp::Time& t)
         std::copy(cov.second.begin(), cov.second.end(), msg.pose.covariance.begin());
 
     _odom_publisher->publish(msg);
+    publishMetadata(f, t, msg.child_frame_id);
 
     if (_pose_tf_broadcaster)
     {

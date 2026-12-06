@@ -42,6 +42,7 @@ TEST(PoseUtils, CovarianceIsPermutedWithSigns)
         for (int j = i; j < 6; ++j, ++k)
             upper[k] = (i == j) ? float(i + 1) : 0.f;
     upper[1] = 0.5f;  // cov(x, y) in camera axes
+    upper[2] = 0.25f;  // cov(x, z) in camera axes
     auto c = cameraToRosCovariance(upper);
     // ROS x = camera z, ROS y = camera x, ROS z = camera y
     EXPECT_DOUBLE_EQ(3, c[0 * 6 + 0]);
@@ -53,4 +54,6 @@ TEST(PoseUtils, CovarianceIsPermutedWithSigns)
     // cov(camera x, camera y) = cov(-ROS y, -ROS z) = cov(ROS y, ROS z), symmetric
     EXPECT_DOUBLE_EQ(0.5, c[1 * 6 + 2]);
     EXPECT_DOUBLE_EQ(0.5, c[2 * 6 + 1]);
+    // cov(camera x, camera z) = cov(-ROS y, ROS x): the sign flips
+    EXPECT_DOUBLE_EQ(-0.25, c[0 * 6 + 1]);
 }
