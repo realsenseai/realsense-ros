@@ -1,0 +1,100 @@
+# Copyright 2026 RealSense, Inc. All Rights Reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+
+import os
+import sys
+
+import pytest
+
+from nav_msgs.msg import Odometry as msg_Odometry
+from realsense2_camera_msgs.msg import Metadata as msg_Metadata
+
+sys.path.append(os.path.abspath(os.path.dirname(__file__)+"/../utils"))
+import pytest_rs_utils
+from pytest_rs_utils import launch_descr_with_parameters, get_node_heirarchy
+
+import pytest_live_camera_utils
+
+# The FW does not stream the pose together with depth, color or IMU, so the pose test enables it alone.
+test_params_pose_on = {
+    'camera_name': 'D585',
+    'device_type': 'D585',
+    'enable_pose': 'true',
+    'enable_depth': 'false',
+    'enable_color': 'false',
+    'enable_gyro': 'false',
+    'enable_accel': 'false',
+    }
+test_params_pose_default = {
+    'camera_name': 'D585',
+    'device_type': 'D585',
+    }
+
+'''
+The pose is published as nav_msgs/Odometry only when enable_pose is set.
+'''
+@pytest.mark.d585
+@pytest.mark.parametrize("launch_descr_with_parameters", [test_params_pose_on], indirect=True)
+@pytest.mark.launch(fixture=launch_descr_with_parameters)
+class TestD585_PoseOdometry(pytest_rs_utils.RsTestBaseClass):
+    def test_d585_pose_odometry(self, launch_descr_with_parameters):
+        params = launch_descr_with_parameters[1]
+        if pytest_live_camera_utils.check_if_camera_connected(params['device_type']) == False:
+            print("Device not found? : " + params['device_type'])
+            assert False
+            return
+
+        topic = get_node_heirarchy(params) + '/odom'
+        themes = [{'topic': topic, 'msg_type': msg_Odometry, 'expected_data_chunks': 20}]
+        try:
+            self.init_test("RsTest" + params['camera_name'])
+            self.wait_for_node(params['camera_name'])
+            ret = self.run_test(themes)
+            assert ret[0], ret[1]
+
+            odom = self.node.pop_first_chunk(topic)
+            assert odom.header.frame_id == params['camera_name'] + '_odom_frame'
+            assert odom.child_frame_id == params['camera_name'] + '_pose_frame'
+            quaternion = odom.pose.pose.orientation
+            norm = quaternion.x**2 + quaternion.y**2 + quaternion.z**2 + quaternion.w**2
+            assert abs(norm - 1.0) < 1e-3, "Orientation is not a unit quaternion: " + str(quaternion)
+        finally:
+            pytest_rs_utils.kill_realsense2_camera_node()
+            self.shutdown()
+
+
+@pytest.mark.d585
+@pytest.mark.parametrize("launch_descr_with_parameters", [test_params_pose_default], indirect=True)
+@pytest.mark.launch(fixture=launch_descr_with_parameters)
+class TestD585_PoseOdometryDefaultOff(pytest_rs_utils.RsTestBaseClass):
+    def test_d585_no_odometry_by_default(self, launch_descr_with_parameters):
+        params = launch_descr_with_parameters[1]
+        if pytest_live_camera_utils.check_if_camera_connected(params['device_type']) == False:
+            print("Device not found? : " + params['device_type'])
+            assert False
+            return
+
+        themes = [{'topic': get_node_heirarchy(params) + '/depth/metadata', 'msg_type': msg_Metadata, 'expected_data_chunks': 1}]
+        try:
+            self.init_test("RsTest" + params['camera_name'])
+            self.wait_for_node(params['camera_name'])
+            ret = self.run_test(themes)
+            assert ret[0], ret[1]
+
+            topics = pytest_rs_utils.get_all_topics(params['camera_name'])
+            assert get_node_heirarchy(params) + '/odom' not in topics.split(), "Odometry published although enable_pose is off"
+        finally:
+            pytest_rs_utils.kill_realsense2_camera_node()
+            self.shutdown()
