@@ -35,7 +35,7 @@ inline std::array<double, 4> cameraToRosQuaternion(double x, double y, double z,
 
 // Upper triangle (row by row) of a 6x6 covariance over [translation, rotation] in camera axes
 // -> full row-major 6x6 in ROS axes, as nav_msgs/Odometry carries it
-inline std::array<double, 36> cameraToRosCovariance(const float upper[21])
+inline std::array<double, 36> cameraToRosCovariance(const float (&upper)[21])
 {
     static const int perm[3] = { 2, 0, 1 };
     static const double sign[3] = { 1, -1, -1 };

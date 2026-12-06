@@ -245,7 +245,8 @@ void BaseRealSenseNode::eraseTransformMsgs(const stream_index_pair& sip, const r
     std::lock_guard<std::mutex> lock_guard(_publish_tf_mutex);
 
     erase_static_tf_msg(BASE_FRAME_ID, FRAME_ID(sip));
-    erase_static_tf_msg(FRAME_ID(sip), BASE_FRAME_ID);
+    if (sip.first == RS2_STREAM_POSE)
+        erase_static_tf_msg(FRAME_ID(sip), BASE_FRAME_ID);
     erase_static_tf_msg(FRAME_ID(sip), OPTICAL_FRAME_ID(sip));
 
     if (profile.is<rs2::video_stream_profile>() &&
