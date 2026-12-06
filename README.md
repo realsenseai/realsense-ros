@@ -57,6 +57,7 @@ Note: A redirection from the previous name IntelRealSense is currently in place,
      * [RGBD Topic](#rgbd-topic)
      * [Diagnostics Topic](#diagnostics-topic)
      * [RViz2 Plugin](#rviz2-plugin)
+     * [Pose Odometry Topic](#pose-odometry-topic)
      * [Metadata Topic](#metadata-topic)
      * [Post-Processing Filters](#post-processing-filters)
      * [Available Services](#available-services)
@@ -446,6 +447,9 @@ User can set the camera name and camera namespace, to distinguish between camera
   - Choose whether to enable a specified stream or not. Default is true for images and false for orientation streams.
   - <stream_name> can be any of *infra, infra1, infra2, color, depth, gyro, accel*.
   - For example: ```enable_infra1:=true enable_color:=false```
+- **enable_pose**:
+  - D585 only (beta): publish the tracker pose as `nav_msgs/Odometry`, see [Pose Odometry Topic](#pose-odometry-topic). Default is false.
+  - For example: `enable_pose:=true`
 - **enable_sync**:
   - gathers closest frames of different sensors, infra red, color and depth, to be sent with the same timetag.
   - This happens automatically when such filters as pointcloud are enabled.
@@ -674,6 +678,20 @@ Enabling stream adds matching topics. For instance, enabling the gyro and accel 
 - /camera/camera/gyro/imu_info
 - /camera/camera/gyro/metadata
 - /camera/camera/gyro/sample
+
+<hr>
+
+## Pose Odometry Topic
+
+D585 devices with a tracker (needs a librealsense version with the Pose stream) provide a 6DOF pose at 200 Hz. The pose API is in beta.
+Enabling it with `enable_pose:=true` adds:
+- `/camera/camera/odom` (`nav_msgs/Odometry`): `header.frame_id` is `<camera_name>_odom_frame`, `child_frame_id` is `<camera_name>_pose_frame`.
+  Pose and twist are in ROS axes (x forward, y left, z up) and the twist is in the child frame. The pose covariance is filled when the tracker reports it, otherwise `covariance[0]` is -1. The twist covariance is not provided (`covariance[0]` is -1). Frames with zero tracker confidence are dropped.
+- `/camera/camera/pose/metadata` and `/camera/camera/extrinsics/depth_to_pose`.
+- A dynamic TF from the odom frame to the pose frame, and a static TF from the pose frame to the base frame (`publish_tf`), so the camera frames hang below the pose frame.
+
+The FW streams the pose only with some stream combinations: it cannot start while depth or color stream (their frames time out), and not together with accel/gyro.
+To get the pose, disable the other streams: `enable_pose:=true enable_depth:=false enable_color:=false enable_gyro:=false enable_accel:=false`
 
 <hr>
 
