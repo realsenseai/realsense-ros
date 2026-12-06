@@ -54,10 +54,10 @@ Note: A redirection from the previous name IntelRealSense is currently in place,
      * [TF from coordinate A to coordinate B](#tf-from-coordinate-a-to-coordinate-b)
      * [Extrinsics from sensor A to sensor B](#extrinsics-from-sensor-a-to-sensor-b)
      * [Topics](#published-topics)
+     * [Pose Odometry Topic](#pose-odometry-topic)
      * [RGBD Topic](#rgbd-topic)
      * [Diagnostics Topic](#diagnostics-topic)
      * [RViz2 Plugin](#rviz2-plugin)
-     * [Pose Odometry Topic](#pose-odometry-topic)
      * [Metadata Topic](#metadata-topic)
      * [Post-Processing Filters](#post-processing-filters)
      * [Available Services](#available-services)
@@ -691,6 +691,7 @@ Enabling it with `enable_pose:=true` adds:
 - A dynamic TF from the odom frame to the pose frame, and a static TF from the pose frame to the base frame (`publish_tf`), so the camera frames hang below the pose frame. Do not also publish a transform from another frame (e.g. a URDF `base_link` -> `camera_link`) into the camera frames, or they get two parents; use `publish_tf:=false` for that.
 
 The FW streams the pose only with some stream combinations: it cannot start while depth or color stream (their frames time out), and not together with accel/gyro.
+The pose is published with the `pose_qos` QoS (default `SENSOR_DATA`, best effort); use `pose_qos:=DEFAULT` for reliable subscribers.
 To get the pose, disable the other streams: `enable_pose:=true enable_depth:=false enable_color:=false enable_gyro:=false enable_accel:=false`
 
 <hr>

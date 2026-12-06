@@ -17,6 +17,7 @@ import os
 import sys
 
 import pytest
+import rclpy
 
 from nav_msgs.msg import Odometry as msg_Odometry
 from realsense2_camera_msgs.msg import Metadata as msg_Metadata
@@ -70,6 +71,11 @@ class TestD585_PoseOdometry(pytest_rs_utils.RsTestBaseClass):
             quaternion = odom.pose.pose.orientation
             norm = quaternion.x**2 + quaternion.y**2 + quaternion.z**2 + quaternion.w**2
             assert abs(norm - 1.0) < 1e-3, "Orientation is not a unit quaternion: " + str(quaternion)
+
+            # The camera frames hang below the pose frame, so the base frame resolves from the odom frame
+            self.spin_for_time(wait_time=1)
+            assert self.node.tfBuffer.can_transform(params['camera_name'] + '_odom_frame', params['camera_name'] + '_link', rclpy.time.Time()), \
+                "No TF from the odom frame to the base frame"
         finally:
             pytest_rs_utils.kill_realsense2_camera_node()
             self.shutdown()
