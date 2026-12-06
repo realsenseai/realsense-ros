@@ -203,6 +203,21 @@ void BaseRealSenseNode::calcAndAppendTransformMsgs(const rs2::stream_profile& pr
 
         // Also here, the translation vector is in the Optical CS, and we convert it to ROS CS inside append_static_tf_msg
         append_static_tf_msg(transform_ts_, trans, Q, BASE_FRAME_ID, FRAME_ID(sip));
+
+        if (profile.stream_type() == RS2_STREAM_POSE)
+        {
+            // The pose frame is the child of the odom frame in the pose TF, so the base frame hangs below it
+            auto& msg = _static_tf_msgs.back();
+            auto& tr = msg.transform.translation;
+            auto& rot = msg.transform.rotation;
+            Eigen::Isometry3d base_to_pose = Eigen::Translation3d(tr.x, tr.y, tr.z) * Eigen::Quaterniond(rot.w, rot.x, rot.y, rot.z);
+            Eigen::Isometry3d pose_to_base = base_to_pose.inverse();
+            Eigen::Quaterniond iq(pose_to_base.rotation());
+            msg.header.frame_id = FRAME_ID(sip);
+            msg.child_frame_id = BASE_FRAME_ID;
+            tr.x = pose_to_base.translation().x(); tr.y = pose_to_base.translation().y(); tr.z = pose_to_base.translation().z();
+            rot.x = iq.x(); rot.y = iq.y(); rot.z = iq.z(); rot.w = iq.w();
+        }
     }
 
     // Transform stream frame from ROS CS to optical CS and publish it
@@ -230,6 +245,7 @@ void BaseRealSenseNode::eraseTransformMsgs(const stream_index_pair& sip, const r
     std::lock_guard<std::mutex> lock_guard(_publish_tf_mutex);
 
     erase_static_tf_msg(BASE_FRAME_ID, FRAME_ID(sip));
+    erase_static_tf_msg(FRAME_ID(sip), BASE_FRAME_ID);
     erase_static_tf_msg(FRAME_ID(sip), OPTICAL_FRAME_ID(sip));
 
     if (profile.is<rs2::video_stream_profile>() &&

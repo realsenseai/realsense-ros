@@ -99,6 +99,13 @@ namespace realsense2_camera
                 return rs2::sensor::is<T>();
             }
 
+            // True for a sensor kept only for its pose stream (e.g. the D585 Perception sensor)
+            bool isPoseOnly() const
+            {
+                return !(is<rs2::depth_sensor>() || is<rs2::color_sensor>() || is<rs2::safety_sensor>() ||
+                         is<rs2::depth_mapping_sensor>() || is<rs2::motion_sensor>());
+            }
+
         private:
             void setupErrorCallback();
             void setParameters(bool is_rosbag_file = false);

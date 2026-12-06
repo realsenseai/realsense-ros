@@ -454,6 +454,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_occupancy_grid_utils test/unit/test_occupancy_grid_utils.cpp)
   target_include_directories(test_occupancy_grid_utils PRIVATE include)
 
+  # Unit tests for the pose axes conversion helper
+  ament_add_gtest(test_pose_utils test/unit/test_pose_utils.cpp)
+  target_include_directories(test_pose_utils PRIVATE include)
+
   # Unit tests for the device point cloud repacking helper
   ament_add_gtest(test_device_pointcloud_utils test/unit/test_device_pointcloud_utils.cpp)
   target_include_directories(test_device_pointcloud_utils PRIVATE include)

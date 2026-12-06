@@ -237,18 +237,28 @@ void RosSensor::registerSensorParameters()
     std::vector<stream_profile> all_profiles = get_stream_profiles();
     const std::string module_name(create_graph_resource_name(rs2_to_ros(get_info(RS2_CAMERA_INFO_NAME))));
 
-    std::shared_ptr<ProfilesManager> profile_manager = std::make_shared<VideoProfilesManager>(_params.getParameters(), module_name, _logger, _force_image_default_qos);
-    profile_manager->registerProfileParameters(all_profiles, _update_sensor_func);
-    if (profile_manager->isTypeExist())
+    // A sensor accepted only for its pose (e.g. the D585 Perception sensor) keeps its other streams to itself.
+    if (!isPoseOnly())
     {
-        _profile_managers.push_back(profile_manager);
-        registerAutoExposureROIOptions();
+        std::shared_ptr<ProfilesManager> profile_manager = std::make_shared<VideoProfilesManager>(_params.getParameters(), module_name, _logger, _force_image_default_qos);
+        profile_manager->registerProfileParameters(all_profiles, _update_sensor_func);
+        if (profile_manager->isTypeExist())
+        {
+            _profile_managers.push_back(profile_manager);
+            registerAutoExposureROIOptions();
+        }
+        profile_manager = std::make_shared<MotionProfilesManager>(_params.getParameters(), _logger);
+        profile_manager->registerProfileParameters(all_profiles, _update_sensor_func);
+        if (profile_manager->isTypeExist())
+        {
+            _profile_managers.push_back(profile_manager);
+        }
     }
-    profile_manager = std::make_shared<MotionProfilesManager>(_params.getParameters(), _logger);
-    profile_manager->registerProfileParameters(all_profiles, _update_sensor_func);
-    if (profile_manager->isTypeExist())
+    auto pose_manager = std::make_shared<PoseProfilesManager>(_params.getParameters(), _logger);
+    pose_manager->registerProfileParameters(all_profiles, _update_sensor_func);
+    if (pose_manager->isTypeExist())
     {
-        _profile_managers.push_back(profile_manager);
+        _profile_managers.push_back(pose_manager);
     }
 }
 
