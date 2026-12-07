@@ -99,10 +99,13 @@ configurable_parameters = [{'name': 'camera_name',                  'default': '
                            {'name': 'safety_camera.safety_mode',    'default': '0', 'description': '[int] 0-Run, 1-Standby, 2-Service'},
                            {'name': 'enable_labeled_point_cloud',   'default': 'false', 'description': "'enable labeled point cloud stream'"},
                            {'name': 'depth_mapping_camera.labeled_point_cloud_profile', 'default': '0,0,0', 'description': "'Label PointCloud stream profile'"},
+                           {'name': 'perception.labeled_point_cloud_profile', 'default': '0,0,0', 'description': "'Label PointCloud stream profile (D585)'"},
                            {'name': 'enable_occupancy',             'default': 'false', 'description': "'enable occupancy stream'"},
                            {'name': 'depth_mapping_camera.occupancy_profile', 'default': '0,0,0', 'description': "'Occupancy stream profile'"},
+                           {'name': 'perception.occupancy_profile', 'default': '0,0,0', 'description': "'Occupancy stream profile (D585)'"},
                            {'name': 'enable_point_cloud',           'default': 'false', 'description': "'enable device point cloud stream (turned on automatically by pointcloud.source:=device)'"},
                            {'name': 'depth_mapping_camera.point_cloud_profile', 'default': '0,0,0', 'description': "'Device point cloud stream profile'"},
+                           {'name': 'perception.point_cloud_profile', 'default': '0,0,0', 'description': "'Device point cloud stream profile (D585)'"},
                           ]
 
 def declare_configurable_parameters(parameters):

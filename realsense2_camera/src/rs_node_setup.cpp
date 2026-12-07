@@ -186,7 +186,8 @@ void BaseRealSenseNode::setAvailableSensors()
         if (sensor.is<rs2::depth_sensor>() ||
             sensor.is<rs2::color_sensor>() ||
             sensor.is<rs2::safety_sensor>() ||
-            sensor.is<rs2::depth_mapping_sensor>())
+            sensor.is<rs2::depth_mapping_sensor>() ||
+            sensor.is<rs2::perception_sensor>())  // D585: the Mapping streams live on the Perception sensor
         {
             ROS_DEBUG_STREAM("Set " << module_name << " as VideoSensor.");
             rosSensor = std::make_unique<RosSensor>(sensor, _parameters, frame_callback_function, update_sensor_func, hardware_reset_func, _diagnostics_updater, _logger, _use_intra_process, _dev.is<playback>());
