@@ -99,14 +99,6 @@ void BaseRealSenseNode::monitoringProfileChanges()
     _monitoring_pc = std::make_shared<std::thread>(func);
 }
 
-static bool hasPoseProfile(const rs2::sensor& sensor)
-{
-    for (auto&& profile : sensor.get_stream_profiles())
-        if (profile.stream_type() == RS2_STREAM_POSE)
-            return true;
-    return false;
-}
-
 void BaseRealSenseNode::setAvailableSensors()
 {
     _dev_sensors = _dev.query_sensors();
@@ -175,6 +167,14 @@ void BaseRealSenseNode::setAvailableSensors()
             imu_callback_sync(frame, _imu_sync_method);
     };
 
+    // D585 Perception sensor: the pose is not part of the synced framesets, it goes straight to the publisher
+    std::function<void(rs2::frame)> perception_callback_function = [this, frame_callback_function](rs2::frame frame){
+        if (frame.is<rs2::pose_frame>())
+            frame_callback(frame);
+        else
+            frame_callback_function(frame);
+    };
+
     std::function<void(rs2::frame)> multiple_message_callback_function = [this](rs2::frame frame){multiple_message_callback(frame, _imu_sync_method);};
 
     std::function<void()> update_sensor_func = [this](){
@@ -194,8 +194,7 @@ void BaseRealSenseNode::setAvailableSensors()
         if (sensor.is<rs2::depth_sensor>() ||
             sensor.is<rs2::color_sensor>() ||
             sensor.is<rs2::safety_sensor>() ||
-            sensor.is<rs2::depth_mapping_sensor>() ||
-            sensor.is<rs2::perception_sensor>())  // D585: the Mapping streams live on the Perception sensor
+            sensor.is<rs2::depth_mapping_sensor>())
         {
             ROS_DEBUG_STREAM("Set " << module_name << " as VideoSensor.");
             rosSensor = std::make_unique<RosSensor>(sensor, _parameters, frame_callback_function, update_sensor_func, hardware_reset_func, _diagnostics_updater, _logger, _use_intra_process, _dev.is<playback>());
@@ -205,11 +204,10 @@ void BaseRealSenseNode::setAvailableSensors()
             ROS_DEBUG_STREAM("Set " << module_name << " as ImuSensor.");
             rosSensor = std::make_unique<RosSensor>(sensor, _parameters, imu_callback_function, update_sensor_func, hardware_reset_func, _diagnostics_updater, _logger, false, _dev.is<playback>());
         }
-        else if (hasPoseProfile(sensor))
+        else if (sensor.is<rs2::perception_sensor>())
         {
-            // Pose frames go straight to the publisher: they are not part of the synced framesets.
-            ROS_DEBUG_STREAM("Set " << module_name << " as PoseSensor.");
-            rosSensor = std::make_unique<RosSensor>(sensor, _parameters, [this](rs2::frame frame){ frame_callback(frame); }, update_sensor_func, hardware_reset_func, _diagnostics_updater, _logger, false, _dev.is<playback>());
+            ROS_DEBUG_STREAM("Set " << module_name << " as PerceptionSensor.");
+            rosSensor = std::make_unique<RosSensor>(sensor, _parameters, perception_callback_function, update_sensor_func, hardware_reset_func, _diagnostics_updater, _logger, _use_intra_process, _dev.is<playback>());
         }
         else
         {
@@ -245,7 +243,7 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
                 _labeled_pointcloud_publisher.reset();
             }
         }
-        else if (profile.stream_type() == RS2_STREAM_POSE)
+        else if (profile.is<rs2::pose_stream_profile>())
         {
             _odom_publisher.reset();
             _pose_tf_broadcaster.reset();
@@ -387,9 +385,9 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                 }
             }
         }
-        else if (profile.stream_type() == RS2_STREAM_POSE)
+        else if (profile.is<rs2::pose_stream_profile>())
         {
-            _odom_publisher = _node.create_publisher<nav_msgs::msg::Odometry>("~/odom",
+            _odom_publisher = _node.create_publisher<nav_msgs::msg::Odometry>("~/odom/sample",
                 rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos));
             if (_publish_tf)
                 _pose_tf_broadcaster = std::make_shared<tf2_ros::TransformBroadcaster>(_node);
@@ -548,13 +546,11 @@ void BaseRealSenseNode::stopRequiredSensors(const SensorChanges& changes)
 void BaseRealSenseNode::startUpdatedSensors(const SensorChanges& changes)
 {
     try{
-        // In tracker mode the firmware takes the pose first and the other streams after it
-        std::vector<RosSensor*> ordered_sensors;
-        for (auto&& s : _available_ros_sensors)
-            ordered_sensors.push_back(s.get());
-        std::stable_partition(ordered_sensors.begin(), ordered_sensors.end(), [](RosSensor* s){ return s->isPoseOnly(); });
+        // Start the Perception sensor first: in tracker mode the FW takes the pose before the other streams.
+        std::stable_partition(_available_ros_sensors.begin(), _available_ros_sensors.end(),
+                              [](const std::unique_ptr<RosSensor>& sensor) { return sensor->is<rs2::perception_sensor>(); });
 
-        for(auto&& sensor : ordered_sensors)
+        for(auto&& sensor : _available_ros_sensors)
         {
             std::string module_name(rs2_to_ros(sensor->get_info(RS2_CAMERA_INFO_NAME)));
             // if active_profiles != wanted_profiles: stop sensor.

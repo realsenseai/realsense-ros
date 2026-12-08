@@ -685,7 +685,7 @@ Enabling stream adds matching topics. For instance, enabling the gyro and accel 
 
 D585 devices with a tracker (needs a librealsense version with the Pose stream) provide a 6DOF pose at 200 Hz. The pose API is in beta.
 Enabling it with `enable_pose:=true` adds:
-- `/camera/camera/odom` (`nav_msgs/Odometry`): `header.frame_id` is `<camera_name>_odom_frame`, `child_frame_id` is `<camera_name>_pose_frame`.
+- `/camera/camera/odom/sample` (`nav_msgs/Odometry`): `header.frame_id` is `<camera_name>_odom_frame`, `child_frame_id` is `<camera_name>_pose_frame`.
   Pose and twist are in ROS axes (x forward, y left, z up) and the twist is in the child frame. The pose covariance is filled when the tracker reports it, otherwise `covariance[0]` is -1. The twist covariance is not provided (`covariance[0]` is -1). Frames with zero tracker confidence are dropped.
 - `/camera/camera/pose/metadata` and `/camera/camera/extrinsics/depth_to_pose`.
 - A dynamic TF from the odom frame to the pose frame, and a static TF from the pose frame to the base frame (`publish_tf`), so the camera frames hang below the pose frame. Do not also publish a transform from another frame (e.g. a URDF `base_link` -> `camera_link`) into the camera frames, or they get two parents; use `publish_tf:=false` for that.

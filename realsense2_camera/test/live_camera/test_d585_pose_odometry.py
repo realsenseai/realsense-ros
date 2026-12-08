@@ -57,11 +57,13 @@ class TestD585_PoseOdometry(pytest_rs_utils.RsTestBaseClass):
             assert False
             return
 
-        topic = get_node_heirarchy(params) + '/odom'
+        topic = get_node_heirarchy(params) + '/odom/sample'
         themes = [{'topic': topic, 'msg_type': msg_Odometry, 'expected_data_chunks': 20}]
         try:
             self.init_test("RsTest" + params['camera_name'])
             self.wait_for_node(params['camera_name'])
+            if 'enable_pose' not in os.popen('ros2 param list ' + get_node_heirarchy(params)).read().split():
+                pytest.skip("This D585 offers no pose (no tracker FW, dual RGB, or a kernel older than 6.6)")
             ret = self.run_test(themes)
             assert ret[0], ret[1]
 
@@ -100,7 +102,7 @@ class TestD585_PoseOdometryDefaultOff(pytest_rs_utils.RsTestBaseClass):
             assert ret[0], ret[1]
 
             topics = pytest_rs_utils.get_all_topics(params['camera_name'])
-            assert get_node_heirarchy(params) + '/odom' not in topics.split(), "Odometry published although enable_pose is off"
+            assert get_node_heirarchy(params) + '/odom/sample' not in topics.split(), "Odometry published although enable_pose is off"
         finally:
             pytest_rs_utils.kill_realsense2_camera_node()
             self.shutdown()

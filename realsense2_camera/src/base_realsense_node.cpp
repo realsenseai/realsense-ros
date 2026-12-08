@@ -760,28 +760,11 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
         _synced_imu_publisher->Resume();
 } // frame_callback
 
-namespace
-{
-    // Covariance getter of the SDK that has it; an older SDK gives none (reported as unknown)
-    template<class F>
-    auto getPoseCovariance(const F& f, int) -> decltype(f.get_pose_covariance(), std::pair<bool, std::array<double, 36>>())
-    {
-        auto c = f.get_pose_covariance();
-        if (!c.valid)
-            return { false, {} };
-        return { true, realsense2_camera::pose_utils::cameraToRosCovariance(c.pose) };
-    }
-    template<class F>
-    std::pair<bool, std::array<double, 36>> getPoseCovariance(const F&, long)
-    {
-        return { false, {} };
-    }
-}
-
 void BaseRealSenseNode::publishPoseFrame(rs2::frame f, const rclcpp::Time& t)
 {
     if (!_odom_publisher)
         return;
+    publishMetadata(f, t, FRAME_ID(POSE));
     auto pose_frame = f.as<rs2::pose_frame>();
     rs2_pose pose = pose_frame.get_pose_data();
     if (pose.tracker_confidence == 0)  // the tracker has no pose to give (failed / not started)
@@ -805,12 +788,14 @@ void BaseRealSenseNode::publishPoseFrame(rs2::frame f, const rclcpp::Time& t)
     // Unknown covariance is -1 in the first element; the device gives none for the twist
     msg.twist.covariance[0] = -1;
     msg.pose.covariance[0] = -1;
-    auto cov = getPoseCovariance(pose_frame, 0);
-    if (cov.first)
-        std::copy(cov.second.begin(), cov.second.end(), msg.pose.covariance.begin());
+    auto c = pose_frame.get_pose_covariance();
+    if (c.valid)
+    {
+        auto cov = pose_utils::cameraToRosCovariance(c.pose);
+        std::copy(cov.begin(), cov.end(), msg.pose.covariance.begin());
+    }
 
     _odom_publisher->publish(msg);
-    publishMetadata(f, t, msg.child_frame_id);
 
     if (_pose_tf_broadcaster)
     {
