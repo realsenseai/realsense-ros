@@ -446,7 +446,7 @@ User can set the camera name and camera namespace, to distinguish between camera
   - Choose whether to enable a specified stream or not. Default is true for images and false for orientation streams.
   - <stream_name> can be any of *infra, infra1, infra2, color, color1, color2, depth, gyro, accel*.
   - For example: ```enable_infra1:=true enable_color:=false```
-  - D401, D405 and D585 2C build their color from the two stereo imagers, so their color streams are numbered like infrared: *color1* (left) and *color2* (right, with dual RGB firmware / D585 2C). Use ```enable_color1```, ```depth_module.color1_format``` and the ```color1``` topics for them. Aligned depth is published as ```aligned_depth_to_color1```, or ```aligned_depth_to_color2``` when both color streams are enabled (depth is aligned to the first one in the frameset). D401/D405 used *color* with librealsense releases up to v2.59.x.
+  - Dual RGB (D401/D405 raw dual RGB firmware, D585 2C) streams the two stereo imagers as *color1* (left) and *color2* (right), numbered like infrared; ISP color stays *color*. Their topics are ```color1``` / ```color2```. On D401/D405 the pair is off by default and cannot stream together with ISP color: set ```enable_color: false```, ```enable_color1: true``` and ```enable_color2: true```. rs_launch.py has no launch arguments for ```enable_color1``` / ```enable_color2```: put them in a ```config_file``` (it warns that they are not supported but passes them to the node), or run the node directly: ```ros2 run realsense2_camera realsense2_camera_node --ros-args -p enable_color:=false -p enable_color1:=true -p enable_color2:=true```. Aligned depth is published as ```aligned_depth_to_color1```, or ```aligned_depth_to_color2``` when both color streams are enabled (depth is aligned to the first one in the frameset). D401/D405 dual RGB used *color* / *color1* with librealsense v2.59.x.
 - **enable_sync**:
   - gathers closest frames of different sensors, infra red, color and depth, to be sent with the same timetag.
   - This happens automatically when such filters as pointcloud are enabled.
@@ -687,7 +687,7 @@ These boolean parameters should be true to enable rgbd messages:
 - `enable_rgbd`: enable/disable rgbd topic, changeable during runtime
 - `align_depth.enable`: align depth images to rgb images
 - `enable_sync`: let librealsense sync between frames, and get the frameset with color and depth images combined
-- `enable_color` + `enable_depth`: enable both color and depth sensors (`enable_color1` on D401/D405/D585 2C)
+- `enable_color` + `enable_depth`: enable both color and depth sensors
 
 The current QoS of the topic itself, is the same as Depth and Color streams (SYSTEM_DEFAULT)
 

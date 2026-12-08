@@ -442,7 +442,7 @@ void VideoProfilesManager::registerVideoSensorParams(std::set<stream_index_pair>
                 }
                 else
                 {
-                    // No Color 0 where color comes from the stereo imagers (D401, D405): take the lowest color index
+                    // No Color 0 in dual RGB (D401/D405 raw dual RGB, D585 2C): take the lowest color index
                     for (auto& sip_default_profile : sip_default_profiles)
                     {
                         if (sip_default_profile.first.first == RS2_STREAM_COLOR)

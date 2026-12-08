@@ -37,7 +37,7 @@ import rs_launch
 local_parameters = [{'name': 'camera_name',                  'default': 'camera', 'description': 'camera unique name'},
                     {'name': 'camera_namespace',             'default': 'camera', 'description': 'camera namespace'},
                     {'name': 'device_type',                  'default': "d405", 'description': 'choose device by type'},
-                    {'name': 'enable_color1',                'default': 'true', 'description': 'enable color stream (Color 1 on d405)'},
+                    {'name': 'enable_color',                 'default': 'true', 'description': 'enable color stream'},
                     {'name': 'enable_depth',                 'default': 'true', 'description': 'enable depth stream'},
                     {'name': 'pointcloud.enable',            'default': 'true', 'description': 'enable pointcloud'},
                    ]
@@ -77,7 +77,7 @@ def generate_launch_description():
             namespace='',
             executable='rviz2',
             name='rviz2',
-            arguments=['-d', [ThisLaunchFileDir(), '/rviz/urdf_pointcloud_d405.rviz']],
+            arguments=['-d', [ThisLaunchFileDir(), '/rviz/urdf_pointcloud.rviz']],
             output='screen',
             parameters=[{'use_sim_time': False}]
         ),

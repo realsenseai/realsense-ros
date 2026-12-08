@@ -650,9 +650,9 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
         rs2::video_frame original_color_frame = frameset.get_color_frame();
         rs2::video_frame original_infra2_frame = frameset.get_infrared_frame(2);
 
-        // rs2::align aligns depth to the first color frame in the set: Color on most cameras, Color 1 where color
-        // comes from the stereo imagers (D401, D405). With two color streams (dual RGB, D585 2C) the set is ordered
-        // by stream, so it can be Color 2. Aligned depth and RGBD are published under that stream.
+        // rs2::align aligns depth to the first color frame in the set: Color on most cameras; in dual RGB (D401/D405
+        // raw dual RGB, D585 2C) there is no Color 0 and the set is ordered by descending stream unique id, so it is
+        // usually Color 2. Aligned depth and RGBD are published under that stream.
         stream_index_pair aligned_color = COLOR;
         rs2::video_frame aligned_color_frame = original_color_frame;
         for (auto it = frameset.begin(); it != frameset.end(); ++it)
@@ -868,8 +868,10 @@ rclcpp::Time BaseRealSenseNode::frameSystemTimeSec(rs2::frame frame)
 
 void BaseRealSenseNode::updateProfilesStreamCalibData(const std::vector<rs2::stream_profile>& profiles)
 {
-    // stream index: 1=left, 2=right - paired within one stream type: infrared, and color where it comes from the
-    // stereo imagers (D401, D405, D585 2C), so infra2 is never paired with color1
+    // stream index: 1=left, 2=right, paired within one stream type. A pair gets the rectified-stereo convention: the
+    // right camera_info takes the left frame and the baseline in P. Infrared is rectified by the camera. Dual RGB
+    // color (D401/D405 raw dual RGB, D585 2C) is paired only when both streams are rectified (no distortion model);
+    // otherwise each color keeps its own frame.
     std::map<rs2_stream, std::pair<std::shared_ptr<rs2::stream_profile>, std::shared_ptr<rs2::stream_profile>>> stereo;
     for (auto& profile : profiles)
     {
@@ -881,10 +883,20 @@ void BaseRealSenseNode::updateProfilesStreamCalibData(const std::vector<rs2::str
             if (profile.stream_index() == 2) { stereo[profile.stream_type()].second = std::make_shared<rs2::stream_profile>(profile); }
         }
     }
+    auto is_rectified = [](const rs2::video_stream_profile& profile)
+    {
+        try { return profile.get_intrinsics().model == RS2_DISTORTION_NONE; }
+        catch (const std::exception&) { return false; }
+    };
     for (auto& pair : stereo)
     {
-        if (pair.second.first && pair.second.second)
-            updateExtrinsicsCalibData(pair.second.first->as<rs2::video_stream_profile>(), pair.second.second->as<rs2::video_stream_profile>());
+        if (!pair.second.first || !pair.second.second)
+            continue;
+        auto left = pair.second.first->as<rs2::video_stream_profile>();
+        auto right = pair.second.second->as<rs2::video_stream_profile>();
+        if (pair.first == RS2_STREAM_COLOR && !(is_rectified(left) && is_rectified(right)))
+            continue;
+        updateExtrinsicsCalibData(left, right);
     }
 }
 

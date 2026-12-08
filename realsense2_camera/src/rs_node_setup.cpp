@@ -336,8 +336,8 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                                     rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(info_qos), info_qos));
                 }
 
-                // Every color index: with two color streams (D401/D405 dual RGB, D585 2C) depth is aligned to whichever
-                // comes first in the frameset, which can be Color 2
+                // Every color index: with two color streams (D401/D405 raw dual RGB, D585 2C) depth is aligned to
+                // whichever comes first in the frameset, which can be Color 2
                 if (_align_depth_filter->is_enabled() && (sip != DEPTH) && (sip.second < 2 || sip.first == RS2_STREAM_COLOR))
                 {
                     std::stringstream aligned_image_raw, aligned_camera_info;

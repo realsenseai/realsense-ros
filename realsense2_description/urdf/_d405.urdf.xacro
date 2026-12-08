@@ -143,20 +143,20 @@ aluminum peripherial evaluation case.
       </joint>
       <link name="${name}_infra2_optical_frame"/>
 
-      <!-- camera color joints and links: Color 1 (left imager), as named by librealsense after v2.59.x -->
-      <joint name="${name}_color1_joint" type="fixed">
+      <!-- camera color joints and links -->
+      <joint name="${name}_color_joint" type="fixed">
         <origin xyz="0 ${d405_cam_depth_to_color_offset} 0" rpy="0 0 0" />
         <parent link="${name}_link" />
-        <child link="${name}_color1_frame" />
+        <child link="${name}_color_frame" />
       </joint>
-      <link name="${name}_color1_frame"/>
+      <link name="${name}_color_frame"/>
 
-      <joint name="${name}_color1_optical_joint" type="fixed">
+      <joint name="${name}_color_optical_joint" type="fixed">
         <origin xyz="0 0 0" rpy="${-M_PI/2} 0 ${-M_PI/2}" />
-        <parent link="${name}_color1_frame" />
-        <child link="${name}_color1_optical_frame" />
+        <parent link="${name}_color_frame" />
+        <child link="${name}_color_optical_frame" />
       </joint>
-      <link name="${name}_color1_optical_frame"/>
+      <link name="${name}_color_optical_frame"/>
     </xacro:if>
 
     <xacro:if value="$(arg add_plug)">
