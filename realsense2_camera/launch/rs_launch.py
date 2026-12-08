@@ -101,6 +101,7 @@ configurable_parameters = [{'name': 'camera_name',                  'default': '
                            {'name': 'depth_mapping_camera.labeled_point_cloud_profile', 'default': '0,0,0', 'description': "'Label PointCloud stream profile'"},
                            {'name': 'perception.labeled_point_cloud_profile', 'default': '0,0,0', 'description': "'Label PointCloud stream profile (D585)'"},
                            {'name': 'enable_occupancy',             'default': 'false', 'description': "'enable occupancy stream'"},
+                           {'name': 'enable_pose',                  'default': 'false', 'description': "'enable the pose stream, published as ~/odom/sample (beta)'"},
                            {'name': 'depth_mapping_camera.occupancy_profile', 'default': '0,0,0', 'description': "'Occupancy stream profile'"},
                            {'name': 'perception.occupancy_profile', 'default': '0,0,0', 'description': "'Occupancy stream profile (D585)'"},
                            {'name': 'enable_point_cloud',           'default': 'false', 'description': "'enable device point cloud stream (turned on automatically by pointcloud.source:=device)'"},

@@ -634,6 +634,22 @@ void MotionProfilesManager::registerProfileParameters(std::vector<stream_profile
     registerSensorQOSParam("%s_info_qos", checked_sips, _profiles_info_qos_str, DEFAULT_QOS);
 }
 
+void PoseProfilesManager::registerProfileParameters(std::vector<stream_profile> all_profiles, std::function<void()> update_sensor_func)
+{
+    std::set<stream_index_pair> checked_sips;
+    for (auto& profile : all_profiles)
+    {
+        if (profile.stream_type() != RS2_STREAM_POSE) continue;
+        _all_profiles.push_back(profile);
+        checked_sips.insert({profile.stream_type(), profile.stream_index()});
+    }
+    if (_all_profiles.empty()) return;
+
+    registerSensorUpdateParam("enable_%s", checked_sips, _enabled_profiles, false, update_sensor_func);
+    registerSensorQOSParam("%s_qos", checked_sips, _profiles_image_qos_str, HID_QOS);
+    registerSensorQOSParam("%s_info_qos", checked_sips, _profiles_info_qos_str, DEFAULT_QOS);
+}
+
 std::map<stream_index_pair, std::vector<int>> MotionProfilesManager::getAvailableFPSValues()
 {
     std::map<stream_index_pair, std::vector<int>> res;    
