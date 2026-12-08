@@ -650,9 +650,10 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
         rs2::video_frame original_color_frame = frameset.get_color_frame();
         rs2::video_frame original_infra2_frame = frameset.get_infrared_frame(2);
 
-        // rs2::align aligns depth to the first color frame in the set: Color on most cameras; in dual RGB (D401/D405
-        // raw dual RGB, D585 2C) there is no Color 0 and the set is ordered by descending stream unique id, so it is
-        // usually Color 2. Aligned depth and RGBD are published under that stream.
+        // rs2::align aligns depth to the first color frame in the set. The depth filters that run before it keep the
+        // other frames in their order, so the first color found here is the one align uses: Color on most cameras;
+        // in dual RGB (D401/D405 raw dual RGB, D585 2C) the set is ordered by descending stream unique id, which puts
+        // Color 2 first. Aligned depth and RGBD are published under that stream.
         stream_index_pair aligned_color = COLOR;
         rs2::video_frame aligned_color_frame = original_color_frame;
         for (auto it = frameset.begin(); it != frameset.end(); ++it)
