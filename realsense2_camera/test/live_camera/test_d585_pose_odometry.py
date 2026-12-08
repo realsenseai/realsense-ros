@@ -15,6 +15,7 @@
 
 import os
 import sys
+import time
 
 import pytest
 import rclpy
@@ -49,6 +50,16 @@ test_params_pose_default = {
     'device_type': 'D585',
     }
 
+def skip_if_no_pose(node_name, timeout=15):
+    # The node declares its parameters after the device is set up, which is after the node is on the graph.
+    end = time.time() + timeout
+    while time.time() < end:
+        if 'enable_pose' in os.popen('ros2 param list ' + node_name).read().split():
+            return
+        time.sleep(1)
+    pytest.skip("This D585 offers no pose (no tracker FW, dual RGB, or a kernel older than 6.6)")
+
+
 '''
 The pose is published as nav_msgs/Odometry only when enable_pose is set.
 '''
@@ -68,8 +79,7 @@ class TestD585_PoseOdometry(pytest_rs_utils.RsTestBaseClass):
         try:
             self.init_test("RsTest" + params['camera_name'])
             self.wait_for_node(params['camera_name'])
-            if 'enable_pose' not in os.popen('ros2 param list ' + get_node_heirarchy(params)).read().split():
-                pytest.skip("This D585 offers no pose (no tracker FW, dual RGB, or a kernel older than 6.6)")
+            skip_if_no_pose(get_node_heirarchy(params))
             ret = self.run_test(themes)
             assert ret[0], ret[1]
 
@@ -109,8 +119,7 @@ class TestD585_PoseWithDepthColor(pytest_rs_utils.RsTestBaseClass):
         try:
             self.init_test("RsTest" + params['camera_name'])
             self.wait_for_node(params['camera_name'])
-            if 'enable_pose' not in os.popen('ros2 param list ' + node).read().split():
-                pytest.skip("This D585 offers no pose (no tracker FW, dual RGB, or a kernel older than 6.6)")
+            skip_if_no_pose(node)
             ret = self.run_test(themes)
             assert ret[0], ret[1]
             assert self.process_data(themes)

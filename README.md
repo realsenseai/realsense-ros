@@ -690,8 +690,9 @@ Enabling it with `enable_pose:=true` adds:
 - `/camera/camera/pose/metadata` and `/camera/camera/extrinsics/depth_to_pose`.
 - A dynamic TF from the odom frame to the pose frame, and a static TF from the pose frame to the base frame (`publish_tf`), so the camera frames hang below the pose frame. Do not also publish a transform from another frame (e.g. a URDF `base_link` -> `camera_link`) into the camera frames, or they get two parents; use `publish_tf:=false` for that.
 
-With the pose, the FW streams depth and color only at 848x480x30 (other profiles time out, which shows as `Frames didn't arrived` warnings) and does not deliver accel/gyro.
+With the pose, the FW streams depth and color only at 848x480x30 (verified at 848x480x30; larger ones such as 1280x720 time out, which shows as `Frames didn't arrived` warnings) and does not deliver accel/gyro.
 For example: `enable_pose:=true depth_module.depth_profile:=848x480x30 rgb_camera.color_profile:=848x480x30`
+Set `enable_pose` at launch: the FW takes the pose before the other streams, so enabling it while depth or color already stream fails with `Tracker started but sent no pose` (the other streams keep running).
 
 <hr>
 

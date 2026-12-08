@@ -217,6 +217,9 @@ void BaseRealSenseNode::setAvailableSensors()
         _available_ros_sensors.push_back(std::move(rosSensor));
     }
 
+    // Start the Perception sensor first: in tracker mode the FW takes the pose before the other streams.
+    std::stable_partition(_available_ros_sensors.begin(), _available_ros_sensors.end(),
+                          [](const std::unique_ptr<RosSensor>& sensor) { return sensor->is<rs2::perception_sensor>(); });
 }
 
 void BaseRealSenseNode::setCallbackFunctions()
@@ -546,10 +549,6 @@ void BaseRealSenseNode::stopRequiredSensors(const SensorChanges& changes)
 void BaseRealSenseNode::startUpdatedSensors(const SensorChanges& changes)
 {
     try{
-        // Start the Perception sensor first: in tracker mode the FW takes the pose before the other streams.
-        std::stable_partition(_available_ros_sensors.begin(), _available_ros_sensors.end(),
-                              [](const std::unique_ptr<RosSensor>& sensor) { return sensor->is<rs2::perception_sensor>(); });
-
         for(auto&& sensor : _available_ros_sensors)
         {
             std::string module_name(rs2_to_ros(sensor->get_info(RS2_CAMERA_INFO_NAME)));
