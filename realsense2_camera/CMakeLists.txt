@@ -458,6 +458,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_device_pointcloud_utils test/unit/test_device_pointcloud_utils.cpp)
   target_include_directories(test_device_pointcloud_utils PRIVATE include)
 
+  # Unit tests for the cross-stream hardware-clock elapsed-time helper
+  ament_add_gtest(test_time_utils test/unit/test_time_utils.cpp)
+  target_include_directories(test_time_utils PRIVATE include)
+
   find_package(ament_cmake_pytest REQUIRED)
   set(_pytest_folders
     test
