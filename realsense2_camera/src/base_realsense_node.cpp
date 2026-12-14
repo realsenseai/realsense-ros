@@ -28,6 +28,7 @@
 #include "pointcloud_filter.h"
 #include "align_depth_filter.h"
 #include "occupancy_grid_utils.h"
+#include "pose_utils.h"
 
 using namespace realsense2_camera;
 
@@ -717,6 +718,10 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
                     frame.get_frame_number(), frame_time, t.nanoseconds());
         publishDevicePointCloud(frame, t);
     }
+    else if (frame.get_profile().stream_type() == RS2_STREAM_POSE)
+    {
+        publishPoseFrame(frame, t);
+    }
     else if (frame.is<rs2::video_frame>())
     {
         auto stream_type = frame.get_profile().stream_type();
@@ -754,6 +759,54 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
     if (_synced_imu_publisher)
         _synced_imu_publisher->Resume();
 } // frame_callback
+
+void BaseRealSenseNode::publishPoseFrame(rs2::frame f, const rclcpp::Time& t)
+{
+    if (!_odom_publisher)
+        return;
+    publishMetadata(f, t, FRAME_ID(POSE));
+    auto pose_frame = f.as<rs2::pose_frame>();
+    rs2_pose pose = pose_frame.get_pose_data();
+    if (pose.tracker_confidence == 0)  // the tracker has no pose to give (failed / not started)
+        return;
+
+    nav_msgs::msg::Odometry msg;
+    msg.header.stamp = t;
+    msg.header.frame_id = ODOM_FRAME_ID;
+    msg.child_frame_id = FRAME_ID(POSE);
+
+    auto p = pose_utils::cameraToRosVector(pose.translation.x, pose.translation.y, pose.translation.z);
+    auto q = pose_utils::cameraToRosQuaternion(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w);
+    // D585: the velocities are in the body frame, the frame of this child_frame_id
+    auto v = pose_utils::cameraToRosVector(pose.velocity.x, pose.velocity.y, pose.velocity.z);
+    auto w = pose_utils::cameraToRosVector(pose.angular_velocity.x, pose.angular_velocity.y, pose.angular_velocity.z);
+    msg.pose.pose.position.x = p[0]; msg.pose.pose.position.y = p[1]; msg.pose.pose.position.z = p[2];
+    msg.pose.pose.orientation.x = q[0]; msg.pose.pose.orientation.y = q[1]; msg.pose.pose.orientation.z = q[2]; msg.pose.pose.orientation.w = q[3];
+    msg.twist.twist.linear.x = v[0]; msg.twist.twist.linear.y = v[1]; msg.twist.twist.linear.z = v[2];
+    msg.twist.twist.angular.x = w[0]; msg.twist.twist.angular.y = w[1]; msg.twist.twist.angular.z = w[2];
+
+    // Unknown covariance is -1 in the first element; the device gives none for the twist
+    msg.twist.covariance[0] = -1;
+    msg.pose.covariance[0] = -1;
+    auto c = pose_frame.get_pose_covariance();
+    if (c.valid)
+    {
+        auto cov = pose_utils::cameraToRosCovariance(c.pose);
+        std::copy(cov.begin(), cov.end(), msg.pose.covariance.begin());
+    }
+
+    _odom_publisher->publish(msg);
+
+    if (_pose_tf_broadcaster)
+    {
+        geometry_msgs::msg::TransformStamped tf;
+        tf.header = msg.header;
+        tf.child_frame_id = msg.child_frame_id;
+        tf.transform.translation.x = p[0]; tf.transform.translation.y = p[1]; tf.transform.translation.z = p[2];
+        tf.transform.rotation = msg.pose.pose.orientation;
+        _pose_tf_broadcaster->sendTransform(tf);
+    }
+}
 
 void BaseRealSenseNode::multiple_message_callback(rs2::frame frame, imu_sync_method sync_method)
 {

@@ -202,7 +202,15 @@ void BaseRealSenseNode::calcAndAppendTransformMsgs(const rs2::stream_profile& pr
         Q = quaternion_optical * Q * quaternion_optical.inverse();
 
         // Also here, the translation vector is in the Optical CS, and we convert it to ROS CS inside append_static_tf_msg
-        append_static_tf_msg(transform_ts_, trans, Q, BASE_FRAME_ID, FRAME_ID(sip));
+        if (profile.stream_type() == RS2_STREAM_POSE)
+        {
+            // The pose frame is the child of the odom frame in the pose TF, so the base frame hangs below it
+            auto Q_inv = quaternion_optical * rotationMatrixToQuaternion(normal_ex.rotation) * quaternion_optical.inverse();
+            float3 trans_inv{normal_ex.translation[0], normal_ex.translation[1], normal_ex.translation[2]};
+            append_static_tf_msg(transform_ts_, trans_inv, Q_inv, FRAME_ID(sip), BASE_FRAME_ID);
+        }
+        else
+            append_static_tf_msg(transform_ts_, trans, Q, BASE_FRAME_ID, FRAME_ID(sip));
     }
 
     // Transform stream frame from ROS CS to optical CS and publish it
@@ -230,6 +238,8 @@ void BaseRealSenseNode::eraseTransformMsgs(const stream_index_pair& sip, const r
     std::lock_guard<std::mutex> lock_guard(_publish_tf_mutex);
 
     erase_static_tf_msg(BASE_FRAME_ID, FRAME_ID(sip));
+    if (sip.first == RS2_STREAM_POSE)
+        erase_static_tf_msg(FRAME_ID(sip), BASE_FRAME_ID);
     erase_static_tf_msg(FRAME_ID(sip), OPTICAL_FRAME_ID(sip));
 
     if (profile.is<rs2::video_stream_profile>() &&
