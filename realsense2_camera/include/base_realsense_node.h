@@ -75,6 +75,7 @@
 #include <stdexcept>
 #include <mutex>
 #include <atomic>
+#include <set>
 #include <thread>
 
 //Safety Camera
@@ -342,7 +343,8 @@ namespace realsense2_camera
             const rs2_format& color_format,
             const cv::Mat& depth_cv_matrix,
             const rs2_format& depth_format,
-            const rclcpp::Time& t);
+            const rclcpp::Time& t,
+            const stream_index_pair& color);  // the color stream depth is aligned to
 
         void publishMetadata(rs2::frame f, const rclcpp::Time& header_time, const std::string& frame_id);
 
@@ -433,6 +435,10 @@ namespace realsense2_camera
         bool _enable_rgbd;
         bool _is_color_enabled;
         bool _is_depth_enabled;
+        // Color stream indices with publishers. Depth is aligned to the lowest one (_align_color_index, -1 = none):
+        // Color 0 on most cameras, Color 1 (left imager) in dual RGB (D401/D405 raw dual RGB, D585 2C).
+        std::set<int> _enabled_color_indices;
+        std::atomic<int> _align_color_index;
         bool _is_accel_enabled;
         bool _is_gyro_enabled;
         bool _pointcloud;

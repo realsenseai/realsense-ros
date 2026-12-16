@@ -445,8 +445,9 @@ User can set the camera name and camera namespace, to distinguish between camera
     - Run ```rs-enumerate-devices``` command to know the list of profiles supported by the connected sensors.
 - **enable_*<stream_name>***: 
   - Choose whether to enable a specified stream or not. Default is true for images and false for orientation streams.
-  - <stream_name> can be any of *infra, infra1, infra2, color, depth, gyro, accel*.
+  - <stream_name> can be any of *infra, infra1, infra2, color, color1, color2, depth, gyro, accel*.
   - For example: ```enable_infra1:=true enable_color:=false```
+  - Dual RGB (D401/D405 raw dual RGB firmware, D585 2C) streams the two stereo imagers as *color1* (left) and *color2* (right), numbered like infrared; ISP color stays *color*. Their topics are ```color1``` / ```color2```. On D401/D405 the pair is off by default and cannot stream together with ISP color: set ```enable_color: false```, ```enable_color1: true``` and ```enable_color2: true```. rs_launch.py has no launch arguments for ```enable_color1``` / ```enable_color2```: put them in a ```config_file``` (it warns that they are not supported but passes them to the node), or run the node directly: ```ros2 run realsense2_camera realsense2_camera_node --ros-args -p enable_color:=false -p enable_color1:=true -p enable_color2:=true```. Aligned depth and RGBD use *color1* when it is enabled (the left imager, which depth is computed from), else *color2*: the topic is ```aligned_depth_to_color1``` or ```aligned_depth_to_color2```. D401/D405 dual RGB used *color* / *color1* with librealsense v2.59.x.
 - **enable_pose**:
   - D585 only (beta): publish the tracker pose as `nav_msgs/Odometry`, see [Pose Odometry Topic](#pose-odometry-topic). Default is false.
   - For example: `enable_pose:=true`
