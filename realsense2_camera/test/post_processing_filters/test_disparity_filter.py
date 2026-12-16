@@ -24,13 +24,13 @@ from pytest_rs_utils import launch_descr_with_yaml
 from pytest_rs_utils import get_rosbag_file_path
 from pytest_rs_utils import get_node_heirarchy
 
-DB3 = "outdoors_1color.db3"
+# outdoors_1color.db3 has no stereo baseline, so disparity_filter does nothing on it
+DB3 = "D435i_Depth_and_IMU_Stands_still.db3"
 
 test_params = {
     "rosbag_filename": get_rosbag_file_path(DB3),
     'rosbag_loop': 'true',
     'camera_name': 'disparity_filter',
-    'enable_color': 'true',
     'enable_depth': 'true',
     'disparity_filter.enable': 'true',
     }
@@ -51,7 +51,7 @@ class TestDisparityFilter(pytest_rs_utils.RsTestBaseClass):
             ret = self.run_test(themes)
             assert ret[0], ret[1]
             image = self.node.pop_first_chunk(depth_topic)
-            assert (image.encoding, image.width, image.height) == ('16UC1', 1280, 720)
+            assert (image.encoding, image.width, image.height) == ('16UC1', 640, 360)
             assert self.node.image_msg_to_numpy(image).any(), "Depth image is empty"
         finally:
             self.shutdown()
