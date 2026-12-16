@@ -241,6 +241,11 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
             _info_publishers.erase(sip);
             _depth_aligned_image_publishers.erase(sip);
             _depth_aligned_info_publisher.erase(sip);
+            if (profile.stream_type() == RS2_STREAM_COLOR)
+            {
+                _enabled_color_indices.erase(profile.stream_index());
+                _align_color_index = _enabled_color_indices.empty() ? -1 : *_enabled_color_indices.begin();
+            }
             if(profile.stream_type() == RS2_STREAM_LABELED_POINT_CLOUD && _labeled_pointcloud_publisher)
             {
                 _labeled_pointcloud_publisher.reset();
@@ -276,6 +281,14 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
 void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profiles, const RosSensor& sensor)
 {
     const std::string module_name(create_graph_resource_name(rs2_to_ros(sensor.get_info(RS2_CAMERA_INFO_NAME))));
+    // Depth is aligned to the lowest enabled color index: Color 0, or Color 1 (left imager, which depth is computed
+    // from) in dual RGB. Set it before the loop so only that color gets an aligned-depth publisher.
+    for (auto& profile : profiles)
+    {
+        if (profile.is<rs2::video_stream_profile>() && profile.stream_type() == RS2_STREAM_COLOR)
+            _enabled_color_indices.insert(profile.stream_index());
+    }
+    _align_color_index = _enabled_color_indices.empty() ? -1 : *_enabled_color_indices.begin();
     for (auto& profile : profiles)
     {
         stream_index_pair sip(profile.stream_type(), profile.stream_index());
@@ -357,9 +370,9 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                                     rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(info_qos), info_qos));
                 }
 
-                // Every color index: with two color streams (D401/D405 raw dual RGB, D585 2C) depth is aligned to
-                // whichever comes first in the frameset, which can be Color 2
-                if (_align_depth_filter->is_enabled() && (sip != DEPTH) && (sip.second < 2 || sip.first == RS2_STREAM_COLOR))
+                // Color: only the stream depth is aligned to (Color 1 in dual RGB, D401/D405 raw and D585 2C)
+                const bool is_aligned_target = (sip.first == RS2_STREAM_COLOR) ? (sip.second == _align_color_index) : (sip.second < 2);
+                if (_align_depth_filter->is_enabled() && (sip != DEPTH) && is_aligned_target)
                 {
                     std::stringstream aligned_image_raw, aligned_camera_info;
                     aligned_image_raw << "~/" << "aligned_depth_to_" << stream_name << "/image_raw";

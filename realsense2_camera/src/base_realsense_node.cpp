@@ -120,6 +120,7 @@ BaseRealSenseNode::BaseRealSenseNode(RosNodeBase& node,
     _enable_rgbd(ENABLE_RGBD),
     _is_color_enabled(false),
     _is_depth_enabled(false),
+    _align_color_index(-1),
     _is_accel_enabled(false),
     _is_gyro_enabled(false),
     _pointcloud(false),
@@ -262,7 +263,45 @@ void BaseRealSenseNode::setupFilters()
     // Apply PointCloud filter before applying Align-depth as it requires original depth image not aligned-depth image.
     _filters.push_back(_pc_filter);
 
-    _align_depth_filter = std::make_shared<AlignDepthFilter>(std::make_shared<rs2::align>(RS2_STREAM_COLOR), update_align_depth_func, _parameters, _logger);
+    // rs2::align aligns depth to the first color frame in the set, which in dual RGB (D401/D405 raw dual RGB, D585 2C)
+    // is usually Color 2 and changes when a set lacks it. Give it only depth and the chosen color (_align_color_index),
+    // then put the aligned depth back in place of the original depth, as rs2::align does with the full set.
+    auto align = std::make_shared<rs2::align>(RS2_STREAM_COLOR);
+    auto align_to_chosen_color = std::make_shared<rs2::filter>([this, align](rs2::frame frame, rs2::frame_source& source)
+    {
+        auto frameset = frame.as<rs2::frameset>();
+        rs2::frame depth;
+        rs2::frame color;
+        if (frameset)
+        {
+            const int color_index = _align_color_index;
+            depth = frameset.first_or_default(RS2_STREAM_DEPTH, RS2_FORMAT_Z16);
+            for (auto it = frameset.begin(); it != frameset.end(); ++it)
+            {
+                auto f = *it;
+                if (f.get_profile().stream_type() == RS2_STREAM_COLOR && f.get_profile().stream_index() == color_index)
+                {
+                    color = f;
+                    break;
+                }
+            }
+        }
+        if (!depth || !color)
+        {
+            source.frame_ready(frame);
+            return;
+        }
+        rs2::frameset depth_and_color = source.allocate_composite_frame(std::vector<rs2::frame>{ depth, color });
+        rs2::frame aligned_depth = align->process(depth_and_color).get_depth_frame();
+        std::vector<rs2::frame> frames{ aligned_depth };
+        for (auto it = frameset.begin(); it != frameset.end(); ++it)
+        {
+            if ((*it).get() != depth.get())
+                frames.push_back(*it);
+        }
+        source.frame_ready(source.allocate_composite_frame(frames));
+    });
+    _align_depth_filter = std::make_shared<AlignDepthFilter>(align_to_chosen_color, update_align_depth_func, _parameters, _logger);
     _filters.push_back(_align_depth_filter);
 
     // Apply Colorizer filter after applying Align-Depth to get colorized aligned depth image.
@@ -632,21 +671,17 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
             clip_depth(original_depth_frame, _clipping_distance);
         }
 
-        rs2::video_frame original_color_frame = frameset.get_color_frame();
         rs2::video_frame original_infra2_frame = frameset.get_infrared_frame(2);
 
-        // rs2::align aligns depth to the first color frame in the set. The depth filters that run before it keep the
-        // other frames in their order, so the first color found here is the one align uses: Color on most cameras;
-        // in dual RGB (D401/D405 raw dual RGB, D585 2C) the set is ordered by descending stream unique id, which puts
-        // Color 2 first. Aligned depth and RGBD are published under that stream.
-        stream_index_pair aligned_color = COLOR;
-        rs2::video_frame aligned_color_frame = original_color_frame;
+        // Depth is aligned to the lowest enabled color index (see _align_color_index), the same one the align filter
+        // reads. Aligned depth and RGBD are published under that stream, and only when this set holds it.
+        const stream_index_pair aligned_color{ RS2_STREAM_COLOR, _align_color_index };
+        rs2::video_frame aligned_color_frame{ rs2::frame() };
         for (auto it = frameset.begin(); it != frameset.end(); ++it)
         {
-            if ((*it).get_profile().stream_type() == RS2_STREAM_COLOR)
+            if ((*it).get_profile().stream_type() == RS2_STREAM_COLOR && (*it).get_profile().stream_index() == aligned_color.second)
             {
                 aligned_color_frame = (*it).as<rs2::video_frame>();
-                aligned_color = { RS2_STREAM_COLOR, aligned_color_frame.get_profile().stream_index() };
                 break;
             }
         }
