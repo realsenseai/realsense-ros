@@ -52,12 +52,15 @@
 
 #if defined(HUMBLE) || defined(IRON) || defined(JAZZY) || defined(FOXY) 
 #include <tf2/LinearMath/Quaternion.h>
-#else
-#include <tf2/LinearMath/Quaternion.hpp>
-#endif
-
 #include <tf2_ros/transform_broadcaster.h>
 #include <tf2_ros/static_transform_broadcaster.h>
+#else
+// Rolling removed the deprecated tf2_ros .h headers
+#include <tf2/LinearMath/Quaternion.hpp>
+#include <tf2_ros/transform_broadcaster.hpp>
+#include <tf2_ros/static_transform_broadcaster.hpp>
+#endif
+
 #include <eigen3/Eigen/Geometry>
 #include <condition_variable>
 
