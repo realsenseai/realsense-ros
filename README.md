@@ -891,6 +891,7 @@ The following post processing filters are available:
 
   - The following filters have detailed descriptions in : https://github.com/realsenseai/librealsense/blob/master/doc/post-processing-filters.md
     - ```disparity_filter``` - convert depth to disparity before applying other filters and back.
+      - The conversion back is done by `disparity_to_depth`, enabled by default. Depth images are not published if `disparity_to_depth.enable` is set to false while `disparity_filter` is enabled.
     - ```spatial_filter``` - filter the depth image spatially.
     - ```temporal_filter``` - filter the depth image temporally.
     - ```hole_filling_filter``` - apply hole-filling filter.
