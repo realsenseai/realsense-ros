@@ -48,6 +48,7 @@
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
+#include <nav_msgs/msg/odometry.hpp>
 
 #if defined(HUMBLE) || defined(IRON) || defined(JAZZY) || defined(FOXY) 
 #include <tf2/LinearMath/Quaternion.h>
@@ -85,6 +86,7 @@ using realsense2_camera_msgs::msg::RGBD;
 
 #define BASE_FRAME_ID (static_cast<std::ostringstream&&>(std::ostringstream() << _tf_prefix << _base_frame_id)).str()
 #define FRAME_ID(sip) (static_cast<std::ostringstream&&>(std::ostringstream() << _tf_prefix << _camera_name << "_" << STREAM_NAME(sip) << "_frame")).str()
+#define ODOM_FRAME_ID (static_cast<std::ostringstream&&>(std::ostringstream() << _tf_prefix << _camera_name << "_odom_frame")).str()
 #define IMU_FRAME_ID (static_cast<std::ostringstream&&>(std::ostringstream() << _tf_prefix << _camera_name << "_imu_frame")).str()
 #define IMU_OPTICAL_FRAME_ID (static_cast<std::ostringstream&&>(std::ostringstream() << _tf_prefix << _camera_name << "_imu_optical_frame")).str()
 #define OPTICAL_FRAME_ID(sip) (static_cast<std::ostringstream&&>(std::ostringstream() << _tf_prefix << _camera_name << "_" << STREAM_NAME(sip) << "_optical_frame")).str()
@@ -95,7 +97,7 @@ namespace realsense2_camera
     typedef std::pair<rs2_stream, int> stream_index_pair;
 
     // Thrown when the node parameters request a combination that can never run (e.g. pointcloud.source=device
-    // together with enable_depth=true). The node factory exits instead of leaving a half initialized node up.
+    // with an infrared texture). The node factory exits instead of leaving a half initialized node up.
     class InvalidConfigurationError : public std::runtime_error
     {
     public:
@@ -292,8 +294,9 @@ namespace realsense2_camera
         void startDynamicTf();
         void publishDynamicTransforms();
         void publishPointCloud(rs2::points f, const rclcpp::Time& t, const rs2::frameset& frameset);
-        void publishDevicePointCloud(rs2::points f, const rclcpp::Time& t);
+        void publishDevicePointCloud(rs2::frame f, const rclcpp::Time& t);
         void publishOccupancyFrame(rs2::frame f, const rclcpp::Time& t);
+        void publishPoseFrame(rs2::frame f, const rclcpp::Time& t);
         // Publishes a pure-payload (RSDEV-14426) occupancy frame. Returns false when the
         // frame lacks the pure-payload metadata set, so the caller can fall through to the
         // metadata-missing guard and the legacy formats.
@@ -402,6 +405,8 @@ namespace realsense2_camera
         rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr _labeled_pointcloud_publisher;
         rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr _occupancy_publisher;
         rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr _occupancy_certainty_publisher;
+        rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr _odom_publisher;
+        std::shared_ptr<tf2_ros::TransformBroadcaster> _pose_tf_broadcaster;
         std::map<stream_index_pair, rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr> _imu_publishers;
         std::shared_ptr<SyncedImuPublisher> _synced_imu_publisher;
         std::map<stream_index_pair, rclcpp::Publisher<sensor_msgs::msg::CameraInfo>::SharedPtr> _info_publishers;

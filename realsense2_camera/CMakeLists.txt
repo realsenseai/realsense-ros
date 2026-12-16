@@ -152,9 +152,9 @@ else()
   set(SENSOR_MSGS_TARGET ${sensor_msgs_LIBRARIES})
 endif()
 
-find_package(realsense2 2.59.0)
+find_package(realsense2 2.60.0)
 if (BUILD_ACCELERATE_GPU_WITH_GLSL)
-  find_package(realsense2-gl 2.59.0)
+  find_package(realsense2-gl 2.60.0)
 endif()
 if(NOT realsense2_FOUND)
     message(FATAL_ERROR "\n\n RealSense SDK 2.0 is missing, please install it from https://github.com/realsenseai/librealsense/releases\n\n")
@@ -453,6 +453,10 @@ if(BUILD_TESTING)
   # Unit tests for occupancy grid utilities
   ament_add_gtest(test_occupancy_grid_utils test/unit/test_occupancy_grid_utils.cpp)
   target_include_directories(test_occupancy_grid_utils PRIVATE include)
+
+  # Unit tests for the pose axes conversion helper
+  ament_add_gtest(test_pose_utils test/unit/test_pose_utils.cpp)
+  target_include_directories(test_pose_utils PRIVATE include)
 
   # Unit tests for the device point cloud repacking helper
   ament_add_gtest(test_device_pointcloud_utils test/unit/test_device_pointcloud_utils.cpp)

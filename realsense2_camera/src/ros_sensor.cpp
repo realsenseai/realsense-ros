@@ -250,6 +250,12 @@ void RosSensor::registerSensorParameters()
     {
         _profile_managers.push_back(profile_manager);
     }
+    profile_manager = std::make_shared<PoseProfilesManager>(_params.getParameters(), _logger);
+    profile_manager->registerProfileParameters(all_profiles, _update_sensor_func);
+    if (profile_manager->isTypeExist())
+    {
+        _profile_managers.push_back(profile_manager);
+    }
 }
 
 bool RosSensor::start(const std::vector<stream_profile>& profiles)
@@ -388,27 +394,21 @@ bool RosSensor::getUpdatedProfiles(std::vector<stream_profile>& wanted_profiles)
     return true;
 }
 
-bool RosSensor::isStreamEnabled(rs2_stream stream_type) const
-{
-    for (const auto& profile_manager : _profile_managers)
-    {
-        if (profile_manager->isStreamEnabled(stream_type))
-            return true;
-    }
-    return false;
-}
-
-void RosSensor::setEnableBlocker(const std::function<std::string(rs2_stream)>& blocker)
-{
-    for (auto& profile_manager : _profile_managers)
-        profile_manager->setEnableBlocker(blocker);
-}
-
 bool RosSensor::enableOnlyStream(rs2_stream stream_type)
 {
     for (auto& profile_manager : _profile_managers)
     {
         if (profile_manager->enableOnlyStream(stream_type))
+            return true;
+    }
+    return false;
+}
+
+bool RosSensor::selectFormat(rs2_stream stream_type, rs2_format format)
+{
+    for (auto& profile_manager : _profile_managers)
+    {
+        if (profile_manager->selectFormat(stream_type, format))
             return true;
     }
     return false;

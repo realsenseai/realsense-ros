@@ -31,8 +31,8 @@ namespace realsense2_camera
         
             void setPublisher();
             void Publish(rs2::points pc, const rclcpp::Time& t, const rs2::frameset& frameset, const std::string& frame_id);
-            // pointcloud.source=device: publish the device point cloud (RS2_STREAM_POINT_CLOUD, XYZ only) on the same topic.
-            void PublishDevice(rs2::points pc, const rclcpp::Time& t, const std::string& frame_id, float clip_distance);
+            // pointcloud.source=device: publish the device point cloud (RS2_STREAM_POINT_CLOUD, XYZ or XYZRGB) on the same topic.
+            void PublishDevice(rs2::frame pc, const rclcpp::Time& t, const std::string& frame_id, float clip_distance);
             const std::string& getSource() const { return _source; }
             bool isDeviceSource() const { return _source == POINTCLOUD_SOURCE_DEVICE; }
 
