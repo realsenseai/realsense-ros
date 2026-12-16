@@ -154,7 +154,8 @@ void BaseRealSenseNode::setAvailableSensors()
     ROS_INFO_STREAM("Sync Mode: " << ((_sync_frames)?"On":"Off"));
 
     std::function<void(rs2::frame)> frame_callback_function = [this](rs2::frame frame){
-        bool is_filter(_filters.end() != find_if(_filters.begin(), _filters.end(), [](std::shared_ptr<NamedFilter> f){return (f->is_enabled()); }));
+        // disparity_to_depth is on by default and only acts after disparity_filter, so it must not turn syncing on by itself
+        bool is_filter(_filters.end() != find_if(_filters.begin(), _filters.end(), [this](std::shared_ptr<NamedFilter> f){return (f->is_enabled() && f != _disparity_to_depth_filter); }));
         if (_sync_frames || is_filter)
             this->_asyncer.invoke(frame);
         else

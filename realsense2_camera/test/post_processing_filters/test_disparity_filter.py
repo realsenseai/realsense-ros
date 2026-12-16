@@ -51,12 +51,14 @@ class TestDisparityFilter(pytest_rs_utils.RsTestBaseClass):
         themes = [{'topic': depth_topic, 'msg_type': msg_Image, 'expected_data_chunks': 5, 'store_raw_data': True}]
         try:
             self.init_test('RsTest'+params['camera_name'])
-            ret = self.wait_for_node(params['camera_name'])
+            ret = self.node.wait_for_node(params['camera_name'])
             assert ret[0], ret[1]
             self.create_service_client_ifs(get_node_heirarchy(params))
-            assert self.set_bool_param('disparity_filter.enable', True)
+            if params['disparity_filter.enable'] == 'false':
+                assert self.set_bool_param('disparity_filter.enable', True)
+            assert self.get_bool_param('disparity_filter.enable')
             # The initial wait drops the images published before the filter was enabled
-            ret = self.run_test(themes, initial_wait_time=2.0)
+            ret = self.run_test(themes, initial_wait_time=2.0, timeout=20)
             assert ret[0], ret[1]
             image = self.node.pop_first_chunk(depth_topic)
             assert (image.encoding, image.width, image.height) == ('16UC1', 1280, 720)
