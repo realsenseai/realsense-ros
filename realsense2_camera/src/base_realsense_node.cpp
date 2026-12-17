@@ -1577,7 +1577,13 @@ void BaseRealSenseNode::publishFrame(
     }
 
     // Publish stream image
-    if (image_publishers.find(stream) != image_publishers.end())
+    if (stream_format == RS2_FORMAT_DISPARITY32)
+    {
+        // Logged even without subscribers, so that the missing depth is noticed at startup
+        RCLCPP_ERROR_THROTTLE(_logger, *_node.get_clock(), 5000,
+            "Depth is in disparity format and can't be published. Set disparity_to_depth.enable to true to get depth images.");
+    }
+    else if (image_publishers.find(stream) != image_publishers.end())
     {
         auto &image_publisher = image_publishers.at(stream);
         cv::Mat image_cv_matrix;
