@@ -1577,15 +1577,11 @@ void BaseRealSenseNode::publishFrame(
     }
 
     // Publish stream image
-    const bool is_disparity = (stream_format == RS2_FORMAT_DISPARITY32 || stream_format == RS2_FORMAT_DISPARITY16);
-    if (is_disparity && image_publishers.find(stream) != image_publishers.end())
+    if (stream_format == RS2_FORMAT_DISPARITY32)
     {
-        if (0 != image_publishers.at(stream)->get_subscription_count() ||
-            (_rgbd_publisher && 0 != _rgbd_publisher->get_subscription_count()))
-        {
-            RCLCPP_ERROR_THROTTLE(_logger, *_node.get_clock(), 5000,
-                "Depth is in disparity format and can't be published. Set disparity_to_depth.enable to true to get depth images.");
-        }
+        // Logged even without subscribers, so that the missing depth is noticed at startup
+        RCLCPP_ERROR_THROTTLE(_logger, *_node.get_clock(), 5000,
+            "Depth is in disparity format and can't be published. Set disparity_to_depth.enable to true to get depth images.");
     }
     else if (image_publishers.find(stream) != image_publishers.end())
     {
