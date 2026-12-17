@@ -890,7 +890,10 @@ The following post processing filters are available:
     - **Note**: Auto exposure functionality is not supported when HDR is enabled. i.e., Auto exposure will be auto-disabled if HDR is enabled.
 
   - The following filters have detailed descriptions in : https://github.com/realsenseai/librealsense/blob/master/doc/post-processing-filters.md
-    - ```disparity_filter``` - convert depth to disparity before applying other filters and back.
+    - ```disparity_filter``` - convert depth to disparity before applying other filters.
+      - Disparity images can't be published on the depth topics. To get depth images, enable `disparity_to_depth` as well.
+    - ```disparity_to_depth``` - convert disparity back to depth after applying other filters. Disabled by default.
+      - Example: `ros2 param set /camera/camera disparity_filter.enable true` and `ros2 param set /camera/camera disparity_to_depth.enable true`
     - ```spatial_filter``` - filter the depth image spatially.
     - ```temporal_filter``` - filter the depth image temporally.
     - ```hole_filling_filter``` - apply hole-filling filter.
