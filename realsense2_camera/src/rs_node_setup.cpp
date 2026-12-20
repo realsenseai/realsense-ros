@@ -256,7 +256,7 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
             _odom_publisher.reset();
             _pose_tf_broadcaster.reset();
         }
-        else if (profile.stream_type() == RS2_STREAM_OBJECT_DETECTION)
+        else if (profile.is<rs2::perception_stream_profile>())
             _object_detection_publisher.reset();
         else if (profile.is<rs2::motion_stream_profile>())
         {
@@ -412,7 +412,7 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
             if (_publish_tf)
                 _pose_tf_broadcaster = std::make_shared<tf2_ros::TransformBroadcaster>(_node);
         }
-        else if (profile.stream_type() == RS2_STREAM_OBJECT_DETECTION)
+        else if (profile.is<rs2::perception_stream_profile>())
         {
             // Boxes are in pixels of the lowest Color stream: Color 0, or Color 1 in dual RGB (D585 2C)
             int color_index = std::numeric_limits<int>::max();
@@ -453,7 +453,7 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
             rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(info_qos), info_qos));
 
         // Object detection has no pose of its own (the SDK registers no extrinsics for it)
-        if (!((rs2::stream_profile)profile==(rs2::stream_profile)_base_profile) && profile.stream_type() != RS2_STREAM_OBJECT_DETECTION)
+        if (!((rs2::stream_profile)profile==(rs2::stream_profile)_base_profile) && !profile.is<rs2::perception_stream_profile>())
         {
 
             // intra-process do not support latched QoS, so we need to disable intra-process for this topic
@@ -604,7 +604,7 @@ void BaseRealSenseNode::startUpdatedSensors(const SensorChanges& changes)
                         for (auto &profile : wanted_profiles)
                         {
                             // Detections are in Color pixels and published in the Color optical frame: no TF of their own.
-                            if (profile.stream_type() == RS2_STREAM_OBJECT_DETECTION)
+                            if (profile.is<rs2::perception_stream_profile>())
                                 continue;
                             // The device point cloud is published in the depth optical frame, which exists in TF even when
                             // Depth is not streaming (enable_depth:=false).

@@ -651,7 +651,7 @@ void PoseProfilesManager::registerProfileParameters(std::vector<stream_profile> 
     std::set<stream_index_pair> checked_sips, pose_sips, od_sips;
     for (auto& profile : all_profiles)
     {
-        if (profile.stream_type() != RS2_STREAM_POSE && profile.stream_type() != RS2_STREAM_OBJECT_DETECTION) continue;
+        if (profile.stream_type() != RS2_STREAM_POSE && !profile.is<rs2::perception_stream_profile>()) continue;
         _all_profiles.push_back(profile);
         stream_index_pair sip(profile.stream_type(), profile.stream_index());
         checked_sips.insert(sip);
