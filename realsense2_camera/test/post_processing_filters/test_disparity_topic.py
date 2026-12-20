@@ -18,6 +18,7 @@ import sys
 
 import numpy as np
 import pytest
+from rclpy import qos
 from sensor_msgs.msg import Image as msg_Image
 from stereo_msgs.msg import DisparityImage as msg_DisparityImage
 
@@ -145,15 +146,15 @@ class TestDisparityTopicFilterOff(pytest_rs_utils.RsTestBaseClass):
         params = launch_descr_with_yaml[1]
         disparity_topic = get_node_heirarchy(params) + '/depth/disparity'
         depth_topic = get_node_heirarchy(params) + '/depth/image_rect_raw'
-        themes = [
-            {'topic': disparity_topic, 'msg_type': msg_DisparityImage, 'expected_data_chunks': 0, 'store_raw_data': True},
-            {'topic': depth_topic, 'msg_type': msg_Image, 'expected_data_chunks': 0, 'store_raw_data': True},
-        ]
+        themes = [{'topic': depth_topic, 'msg_type': msg_Image, 'expected_data_chunks': 1, 'store_raw_data': True}]
         try:
             self.init_test('RsTest' + params['camera_name'])
             self.wait_for_node(params['camera_name'])
-            self.run_test(themes)
-            assert self.node.get_num_chunks(depth_topic) > 0, 'No depth image received'
+            self.create_subscription(msg_DisparityImage, disparity_topic, qos.qos_profile_sensor_data, True)
+            # Wait for depth first, so that the node is streaming before checking that disparity is absent
+            ret = self.run_test(themes)
+            assert ret[0], ret[1]
+            self.spin_for_time(3.0)
             assert self.node.get_num_chunks(disparity_topic) == 0
             assert self.node.count_publishers(disparity_topic) == 0
         finally:

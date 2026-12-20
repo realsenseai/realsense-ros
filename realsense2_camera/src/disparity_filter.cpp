@@ -85,10 +85,15 @@ void DisparityFilter::Publish(const rs2::frameset& frameset, const rclcpp::Time&
     msg->image.data.resize(msg->image.step * height);
 
     // Invalid pixels are 0 and stay 0, below min_disparity
-    const float* src = static_cast<const float*>(frame.get_data());
+    const auto* src_bytes = static_cast<const uint8_t*>(frame.get_data());
+    const auto src_stride = static_cast<size_t>(frame.get_stride_in_bytes());
     float* dst = reinterpret_cast<float*>(msg->image.data.data());
-    for (size_t i = 0; i < static_cast<size_t>(width) * height; ++i)
-        dst[i] = src[i] / SDK_DISPARITY_SCALE;
+    for (uint32_t y = 0; y < height; ++y)
+    {
+        const float* src_row = reinterpret_cast<const float*>(src_bytes + y * src_stride);
+        for (uint32_t x = 0; x < width; ++x)
+            *dst++ = src_row[x] / SDK_DISPARITY_SCALE;
+    }
 
     msg->f = f;
     msg->t = baseline_m;
