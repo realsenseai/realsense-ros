@@ -892,6 +892,11 @@ The following post processing filters are available:
   - The following filters have detailed descriptions in : https://github.com/realsenseai/librealsense/blob/master/doc/post-processing-filters.md
     - ```disparity_filter``` - convert depth to disparity before applying other filters.
       - Disparity images can't be published on the depth topics. To get depth images, enable `disparity_to_depth` as well.
+      - Disparity is published on its own topic, `/camera/camera/depth/disparity` (`stereo_msgs/DisparityImage`), while the filter is enabled.
+        It is taken after the spatial, temporal and hole filling filters, before `disparity_to_depth`, and is published whether `disparity_to_depth` is enabled or not.
+        - `image`: disparity in pixels (32FC1), 0 for invalid pixels. Depth in meters is `f * t / disparity`.
+        - `f`: focal length of the depth image in pixels (decimation included). `t`: baseline in meters.
+        - `min_disparity` / `max_disparity`: fixed range matching 10 m and 0.1 m, not the camera's search range. `delta_d`: 1/32 pixel.
     - ```disparity_to_depth``` - convert disparity back to depth after applying other filters. Disabled by default.
       - Example: `ros2 param set /camera/camera disparity_filter.enable true` and `ros2 param set /camera/camera disparity_to_depth.enable true`
     - ```spatial_filter``` - filter the depth image spatially.

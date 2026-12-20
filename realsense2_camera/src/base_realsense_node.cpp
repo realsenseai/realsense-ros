@@ -26,6 +26,7 @@
 #include <rclcpp/publisher_options.hpp>
 #include <tf2_ros/qos.hpp>
 #include "pointcloud_filter.h"
+#include "disparity_filter.h"
 #include "align_depth_filter.h"
 #include "occupancy_grid_utils.h"
 #include "pose_utils.h"
@@ -231,11 +232,13 @@ void BaseRealSenseNode::setupFilters()
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::decimation_filter>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::hdr_merge>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::sequence_id_filter>(), _parameters, _logger));
-    _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::disparity_transform>(), _parameters, _logger));
+    _disparity_filter = std::make_shared<DisparityFilter>(_node, _parameters, _logger);
+    _filters.push_back(_disparity_filter);
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::spatial_filter>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::temporal_filter>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::hole_filling_filter>(), _parameters, _logger));
-    _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::disparity_transform>(false), _parameters, _logger));
+    _disparity_to_depth_filter = std::make_shared<NamedFilter>(std::make_shared<rs2::disparity_transform>(false), _parameters, _logger);
+    _filters.push_back(_disparity_to_depth_filter);
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::rotation_filter>(std::vector< rs2_stream >{ RS2_STREAM_DEPTH, RS2_STREAM_COLOR, RS2_STREAM_INFRARED }), _parameters, _logger));
 
     /* 
@@ -689,6 +692,9 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
         ROS_DEBUG("num_filters: %d", static_cast<int>(_filters.size()));
         for (auto filter_it : _filters)
         {
+            // Disparity is published after the smoothing filters, before it is converted back to depth
+            if (filter_it == _disparity_to_depth_filter)
+                _disparity_filter->Publish(frameset, t, OPTICAL_FRAME_ID(DEPTH));
             frameset = filter_it->Process(frameset);
         }
 
@@ -1579,9 +1585,16 @@ void BaseRealSenseNode::publishFrame(
     // Publish stream image
     if (stream_format == RS2_FORMAT_DISPARITY32)
     {
-        // Logged even without subscribers, so that the missing depth is noticed at startup
-        RCLCPP_ERROR_THROTTLE(_logger, *_node.get_clock(), 5000,
-            "Depth is in disparity format and can't be published. Set disparity_to_depth.enable to true to get depth images.");
+        // Logged even without subscribers, so that the missing depth is noticed at startup,
+        // unless disparity is read from its own topic and no one asks for the depth image
+        const bool depth_image_wanted = (image_publishers.find(stream) != image_publishers.end()) &&
+                                        (0 != image_publishers.at(stream)->get_subscription_count());
+        if (depth_image_wanted || !_disparity_filter->hasSubscribers())
+        {
+            RCLCPP_ERROR_THROTTLE(_logger, *_node.get_clock(), 5000,
+                "Depth is in disparity format and can't be published. Set disparity_to_depth.enable to true to get depth images, "
+                "or read disparity from the depth/disparity topic.");
+        }
     }
     else if (image_publishers.find(stream) != image_publishers.end())
     {
