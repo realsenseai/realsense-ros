@@ -71,6 +71,7 @@ void DisparityFilter::Publish(const rs2::frameset& frameset, const rclcpp::Time&
     const auto height = static_cast<uint32_t>(frame.get_height());
     // Decimation changes the intrinsics, so take them from this frame's profile
     const float f = frame.get_profile().as<rs2::video_stream_profile>().get_intrinsics().fx;
+    // get_baseline() returns millimeters
     const float baseline_m = frame.get_baseline() / 1000.0f;
 
     stereo_msgs::msg::DisparityImage::UniquePtr msg(new stereo_msgs::msg::DisparityImage());
