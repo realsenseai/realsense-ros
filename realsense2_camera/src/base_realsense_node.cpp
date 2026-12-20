@@ -712,6 +712,10 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
                 publishLabeledPointCloud(f.as<rs2::labeled_points>(), t);
                 publishMetadata(f, t, OPTICAL_FRAME_ID(sip));
             }
+            else if (f.is<rs2::object_detection_frame>())
+            {
+                publishObjectDetection(f.as<rs2::object_detection_frame>(), t);
+            }
             else if (stream_type == RS2_STREAM_POINT_CLOUD)
             {
                 publishDevicePointCloud(f, t);
@@ -772,6 +776,10 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
     else if (frame.get_profile().stream_type() == RS2_STREAM_POSE)
     {
         publishPoseFrame(frame, t);
+    }
+    else if (frame.is<rs2::object_detection_frame>())
+    {
+        publishObjectDetection(frame.as<rs2::object_detection_frame>(), t);
     }
     else if (frame.is<rs2::video_frame>())
     {
@@ -1107,7 +1115,7 @@ void BaseRealSenseNode::publishDevicePointCloud(rs2::frame pc, const rclcpp::Tim
 bool BaseRealSenseNode::shouldPublishCameraInfo(const stream_index_pair& sip)
 {
     const rs2_stream stream = sip.first;
-    return (stream != RS2_STREAM_SAFETY && stream != RS2_STREAM_OCCUPANCY && stream != RS2_STREAM_LABELED_POINT_CLOUD);
+    return (stream != RS2_STREAM_SAFETY && stream != RS2_STREAM_OCCUPANCY && stream != RS2_STREAM_LABELED_POINT_CLOUD && stream != RS2_STREAM_OBJECT_DETECTION);
 }
 
 bool BaseRealSenseNode::tryPublishPurePayloadOccupancy(const rs2::frame& f,
@@ -1376,6 +1384,39 @@ void BaseRealSenseNode::publishOccupancyFrame(rs2::frame f, const rclcpp::Time& 
 
     // occ_wanted was checked (and returned on) above - always true here.
     _occupancy_publisher->publish(msg);
+}
+
+void BaseRealSenseNode::publishObjectDetection(rs2::object_detection_frame od, const rclcpp::Time& t)
+{
+    if (!_object_detection_publisher || 0 == _object_detection_publisher->get_subscription_count())
+        return;
+
+    vision_msgs::msg::Detection2DArray msg;
+    msg.header.stamp = t;
+    msg.header.frame_id = OPTICAL_FRAME_ID(COLOR); // the boxes are in Color image pixels
+    const unsigned int count = od.get_detection_count();
+    msg.detections.resize(count);
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        const rs2_object_detection d = od.get_detection(i);
+        auto& detection = msg.detections[i];
+        detection.header = msg.header;
+        detection.bbox.center.position.x = (d.top_left_x + d.bottom_right_x) / 2.0;
+        detection.bbox.center.position.y = (d.top_left_y + d.bottom_right_y) / 2.0;
+        detection.bbox.size_x = d.bottom_right_x - d.top_left_x;
+        detection.bbox.size_y = d.bottom_right_y - d.top_left_y;
+        detection.results.resize(1);
+        auto& result = detection.results[0];
+        result.hypothesis.class_id = std::to_string(d.class_id);
+        result.hypothesis.score = d.score / 100.0;
+        if (d.center_of_mass_valid)
+        {
+            result.pose.pose.position.x = d.world_position.x;
+            result.pose.pose.position.y = d.world_position.y;
+            result.pose.pose.position.z = d.world_position.z;
+        }
+    }
+    _object_detection_publisher->publish(msg);
 }
 
 void BaseRealSenseNode::publishLabeledPointCloud(rs2::labeled_points lpc, const rclcpp::Time& t)

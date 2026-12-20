@@ -49,6 +49,7 @@
 #include <sensor_msgs/msg/imu.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <nav_msgs/msg/odometry.hpp>
+#include <vision_msgs/msg/detection2_d_array.hpp>
 
 #if defined(HUMBLE) || defined(IRON) || defined(JAZZY) || defined(FOXY) 
 #include <tf2/LinearMath/Quaternion.h>
@@ -308,6 +309,7 @@ namespace realsense2_camera
                                             size_t raw_size, const rclcpp::Time& t,
                                             bool occ_wanted, bool cert_wanted);
         void publishLabeledPointCloud(rs2::labeled_points lpc, const rclcpp::Time& t);
+        void publishObjectDetection(rs2::object_detection_frame od, const rclcpp::Time& t);
         bool shouldPublishCameraInfo(const stream_index_pair& sip);
         Extrinsics rsExtrinsicsToMsg(const rs2_extrinsics& extrinsics) const;
         IMUInfo getImuInfo(const rs2::stream_profile& profile);
@@ -408,6 +410,7 @@ namespace realsense2_camera
         std::map<stream_index_pair, std::shared_ptr<image_publisher>> _image_publishers;
         rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr _labeled_pointcloud_publisher;
         rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr _occupancy_publisher;
+        rclcpp::Publisher<vision_msgs::msg::Detection2DArray>::SharedPtr _object_detection_publisher;
         rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr _occupancy_certainty_publisher;
         rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr _odom_publisher;
         std::shared_ptr<tf2_ros::TransformBroadcaster> _pose_tf_broadcaster;

@@ -562,6 +562,13 @@ User can set the camera name and camera namespace, to distinguish between camera
   - Has no effect on devices that stream the legacy 1-bit grid.
   - Read once at startup; a runtime `ros2 param set` does not take effect.
   - The node auto-detects which of three occupancy grid wire formats an incoming frame carries -- the legacy 1-bit grid, a byte-per-cell graded grid (newer D5xx firmware), or a self-describing MAP1 payload -- with no SDK version requirement beyond occupancy stream support. `~/occupancy_certainty` is published for the byte-per-cell and MAP1 formats; the legacy 1-bit format publishes `~/occupancy` only.
+- **enable_object_detection**:
+  - D585 Perception sensor Object Detection stream, default `false`.
+  - Published on `~/object_detection/detections` as `vision_msgs/msg/Detection2DArray`, one message per detection frame (an empty `detections` array when nothing was detected). Needs the `vision_msgs` package.
+  - `header`: the frame stamp, `frame_id` is the Color optical frame (the boxes are in Color image pixels).
+  - One `Detection2D` per detected object: `bbox.center.position` is the box center and `bbox.size_x` / `bbox.size_y` the box width / height, in pixels. `results[0].hypothesis.class_id` is the class id as a string and `results[0].hypothesis.score` the confidence in [0, 1].
+  - `results[0].pose.pose.position` is the object's center of mass in meters, in camera coordinates, when the camera reports it; otherwise it stays zero.
+  - For example: `ros2 launch realsense2_camera rs_launch.py enable_object_detection:=true`
 - **linear_accel_cov**, **angular_velocity_cov**: sets the variance given to the Imu readings.
 - **hold_back_imu_for_frames**: Images processing takes time. Therefor there is a time gap between the moment the image arrives at the wrapper and the moment the image is published to the ROS environment. During this time, Imu messages keep on arriving and a situation is created where an image with earlier timestamp is published after Imu message with later timestamp. If that is a problem, setting *hold_back_imu_for_frames* to *true* will hold the Imu messages back while processing the images and then publish them all in a burst, thus keeping the order of publication as the order of arrival. Note that in either case, the timestamp in each message's header reflects the time of it's origin.
 - **publish_tf**:

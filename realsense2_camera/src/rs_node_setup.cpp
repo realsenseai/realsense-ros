@@ -256,6 +256,8 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
             _odom_publisher.reset();
             _pose_tf_broadcaster.reset();
         }
+        else if (profile.stream_type() == RS2_STREAM_OBJECT_DETECTION)
+            _object_detection_publisher.reset();
         else if (profile.is<rs2::motion_stream_profile>())
         {
             _is_accel_enabled = false;
@@ -409,6 +411,12 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                 rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos));
             if (_publish_tf)
                 _pose_tf_broadcaster = std::make_shared<tf2_ros::TransformBroadcaster>(_node);
+        }
+        else if (profile.stream_type() == RS2_STREAM_OBJECT_DETECTION)
+        {
+            // object detection results are published as vision_msgs/msg/Detection2DArray, not as an image
+            _object_detection_publisher = _node.create_publisher<vision_msgs::msg::Detection2DArray>("~/object_detection/detections",
+                rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos));
         }
         else if (profile.is<rs2::motion_stream_profile>())
         {
@@ -588,6 +596,9 @@ void BaseRealSenseNode::startUpdatedSensors(const SensorChanges& changes)
                         std::lock_guard<std::mutex> lock_guard(_publish_tf_mutex);
                         for (auto &profile : wanted_profiles)
                         {
+                            // Detections are in Color pixels and published in the Color optical frame: no TF of their own.
+                            if (profile.stream_type() == RS2_STREAM_OBJECT_DETECTION)
+                                continue;
                             // The device point cloud is published in the depth optical frame, which exists in TF even when
                             // Depth is not streaming (enable_depth:=false).
                             calcAndAppendTransformMsgs(profile.stream_type() == RS2_STREAM_POINT_CLOUD ? _base_profile : profile, _base_profile);
