@@ -565,7 +565,7 @@ User can set the camera name and camera namespace, to distinguish between camera
 - **enable_object_detection**:
   - D585 Perception sensor Object Detection stream, default `false`.
   - Published on `~/object_detection/detections` as `vision_msgs/msg/Detection2DArray`, one message per detection frame (an empty `detections` array when nothing was detected). Needs the `vision_msgs` package.
-  - `header`: the frame stamp, `frame_id` is the Color optical frame (the boxes are in Color image pixels).
+  - `header`: the frame stamp, `frame_id` is the Color optical frame (`color1` on dual RGB), since the boxes are in Color image pixels. Per-frame metadata is on `~/object_detection/metadata`.
   - One `Detection2D` per detected object: `bbox.center.position` is the box center and `bbox.size_x` / `bbox.size_y` the box width / height, in pixels. `results[0].hypothesis.class_id` is the class id as a string and `results[0].hypothesis.score` the confidence in [0, 1].
   - `results[0].pose.pose.position` is the object's center of mass in meters, in camera coordinates, when the camera reports it; otherwise it stays zero.
   - For example: `ros2 launch realsense2_camera rs_launch.py enable_object_detection:=true`

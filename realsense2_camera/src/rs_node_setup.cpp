@@ -414,7 +414,13 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
         }
         else if (profile.stream_type() == RS2_STREAM_OBJECT_DETECTION)
         {
-            // object detection results are published as vision_msgs/msg/Detection2DArray, not as an image
+            // Boxes are in pixels of the lowest Color stream: Color 0, or Color 1 in dual RGB (D585 2C)
+            int color_index = std::numeric_limits<int>::max();
+            for (auto&& ros_sensor : _available_ros_sensors)
+                for (auto&& p : ros_sensor->get_stream_profiles())
+                    if (p.stream_type() == RS2_STREAM_COLOR)
+                        color_index = std::min(color_index, p.stream_index());
+            _object_detection_frame_id = OPTICAL_FRAME_ID((stream_index_pair{RS2_STREAM_COLOR, color_index}));
             _object_detection_publisher = _node.create_publisher<vision_msgs::msg::Detection2DArray>("~/object_detection/detections",
                 rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos));
         }
@@ -446,7 +452,8 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
         _metadata_publishers[sip] = _node.create_publisher<realsense2_camera_msgs::msg::Metadata>(topic_metadata, 
             rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(info_qos), info_qos));
 
-        if (!((rs2::stream_profile)profile==(rs2::stream_profile)_base_profile))
+        // Object detection has no pose of its own (the SDK registers no extrinsics for it)
+        if (!((rs2::stream_profile)profile==(rs2::stream_profile)_base_profile) && profile.stream_type() != RS2_STREAM_OBJECT_DETECTION)
         {
 
             // intra-process do not support latched QoS, so we need to disable intra-process for this topic
