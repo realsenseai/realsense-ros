@@ -92,8 +92,9 @@ void ProfilesManager::registerSensorUpdateParam(std::string template_name,
         std::string param_name = applyTemplateName(template_name, sip);
         if (params.find(sip) == params.end())
         {
-            if (sip == INFRA0)
-                // Disabling Infra 0 stream by default
+            if (sip == INFRA0 || sip.first == RS2_STREAM_SEGMENTATION)
+                // Disabling Infra 0 stream by default, and the D585 segmentation mask: like the other Mapping
+                // streams it is opt-in (its profile is tagged default, and the FW refuses some depth / color next to it)
                 params[sip] = std::make_shared<T>(false);
             else
                 params[sip] = std::make_shared<T>(sip_default_profiles.count(sip) ? value : T{});

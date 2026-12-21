@@ -1107,7 +1107,9 @@ void BaseRealSenseNode::publishDevicePointCloud(rs2::frame pc, const rclcpp::Tim
 bool BaseRealSenseNode::shouldPublishCameraInfo(const stream_index_pair& sip)
 {
     const rs2_stream stream = sip.first;
-    return (stream != RS2_STREAM_SAFETY && stream != RS2_STREAM_OCCUPANCY && stream != RS2_STREAM_LABELED_POINT_CLOUD);
+    // The segmentation mask has no intrinsics of its own: the SDK reports them as zeros
+    return (stream != RS2_STREAM_SAFETY && stream != RS2_STREAM_OCCUPANCY && stream != RS2_STREAM_LABELED_POINT_CLOUD &&
+            stream != RS2_STREAM_SEGMENTATION);
 }
 
 bool BaseRealSenseNode::tryPublishPurePayloadOccupancy(const rs2::frame& f,

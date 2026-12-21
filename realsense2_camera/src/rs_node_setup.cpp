@@ -167,9 +167,11 @@ void BaseRealSenseNode::setAvailableSensors()
             imu_callback_sync(frame, _imu_sync_method);
     };
 
-    // D585 Perception sensor: the pose is not part of the synced framesets, it goes straight to the publisher
+    // D585 Perception sensor: the pose is not part of the synced framesets, it goes straight to the publisher.
+    // So does the segmentation mask: it carries the color frame it was built from in its metadata
+    // (color_frame_counter), and the syncer has no matcher for it.
     std::function<void(rs2::frame)> perception_callback_function = [this, frame_callback_function](rs2::frame frame){
-        if (frame.is<rs2::pose_frame>())
+        if (frame.is<rs2::pose_frame>() || frame.get_profile().stream_type() == RS2_STREAM_SEGMENTATION)
             frame_callback(frame);
         else
             frame_callback_function(frame);
@@ -333,8 +335,10 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                 // IR streams come in two flavors:
                 //   Rectified formats  Y8 and Y8I for Left, Left & Right Luma
                 //   Unrectified raw (calibration) format: Y12I
+                // The D585 segmentation mask is Y8, but lines up with the (unrectified) color image it is built from
                 bool rectified_image = false;
-                if (profile.stream_type() == RS2_STREAM_DEPTH || profile.format() == RS2_FORMAT_Y8 || profile.format() == RS2_FORMAT_Y8I)
+                if (profile.stream_type() == RS2_STREAM_DEPTH ||
+                    ((profile.format() == RS2_FORMAT_Y8 || profile.format() == RS2_FORMAT_Y8I) && profile.stream_type() != RS2_STREAM_SEGMENTATION))
                     rectified_image = true;
 
                 // adding "~/" to the topic name will add node namespace and node name to the topic
@@ -371,7 +375,9 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                 }
 
                 // Color: only the stream depth is aligned to (Color 1 in dual RGB, D401/D405 raw and D585 2C)
-                const bool is_aligned_target = (sip.first == RS2_STREAM_COLOR) ? (sip.second == _align_color_index) : (sip.second < 2);
+                // (the segmentation mask is not an align target)
+                const bool is_aligned_target = (sip.first == RS2_STREAM_COLOR) ? (sip.second == _align_color_index)
+                                             : (sip.first != RS2_STREAM_SEGMENTATION && sip.second < 2);
                 if (_align_depth_filter->is_enabled() && (sip != DEPTH) && is_aligned_target)
                 {
                     std::stringstream aligned_image_raw, aligned_camera_info;
