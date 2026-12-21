@@ -53,8 +53,14 @@
   <test_depend condition="$ROS_DISTRO != foxy">rosbag2_storage_default_plugins</test_depend>
   <test_depend condition="$ROS_DISTRO != foxy">rosbag2_py</test_depend>
   <test_depend condition="$ROS_DISTRO != foxy">python3-pil</test_depend>
+  <test_depend condition="$ROS_DISTRO != foxy">rclpy</test_depend>
+  <test_depend condition="$ROS_DISTRO != foxy">rcl_interfaces</test_depend>
+  <test_depend condition="$ROS_DISTRO != foxy">tf2_msgs</test_depend>
   
+  <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <build_depend>ros_environment</build_depend>
 
   <export>

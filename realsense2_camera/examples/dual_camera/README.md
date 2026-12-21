@@ -1,5 +1,5 @@
 # Launching Dual RS ROS2 nodes
-The following example lanches two RS ROS2 nodes.
+The following example launches two RS ROS2 nodes and opens RViz, which `realsense2_camera` does not install (`sudo apt install ros-$ROS_DISTRO-rviz2`).
 ```
 ros2 launch realsense2_camera rs_dual_camera_launch.py serial_no1:=<serial number of the first camera> serial_no2:=<serial number of the second camera>
 ```
