@@ -167,11 +167,9 @@ void BaseRealSenseNode::setAvailableSensors()
             imu_callback_sync(frame, _imu_sync_method);
     };
 
-    // D585 Perception sensor: the pose is not part of the synced framesets, it goes straight to the publisher.
-    // So does the segmentation mask: it carries the color frame it was built from in its metadata
-    // (color_frame_counter), and the syncer has no matcher for it.
+    // D585 Perception sensor: the pose is not part of the synced framesets, it goes straight to the publisher
     std::function<void(rs2::frame)> perception_callback_function = [this, frame_callback_function](rs2::frame frame){
-        if (frame.is<rs2::pose_frame>() || frame.get_profile().stream_type() == RS2_STREAM_SEGMENTATION)
+        if (frame.is<rs2::pose_frame>())
             frame_callback(frame);
         else
             frame_callback_function(frame);

@@ -705,7 +705,7 @@ D585 with segmentation FW (needs a librealsense version with `RS2_STREAM_SEGMENT
 - `/camera/camera/segmentation/metadata`, with the segmentation mode and classes the frame was built with and the color frame counter it was built from.
 - `/camera/camera/extrinsics/depth_to_segmentation` and a TF for the segmentation frame. librealsense has no extrinsics for the mask yet, so they are the identity (with a warning at startup): use the color frame the mask comes from instead.
 
-Like the pose, the mask is published as it arrives, not through the synced framesets (`enable_sync`, filters): it is matched to its color frame by `color_frame_counter` in its metadata.
+The mask is part of the synced framesets (`enable_sync`, filters) like the other image streams. Its metadata also gives the color frame it was built from (`color_frame_counter`).
 
 The model and classes are the Perception sensor options, published as parameters:
 - `perception.segmentation_mode`: 1 High Speed (RGB), 2 High Accuracy (RGB-D).
