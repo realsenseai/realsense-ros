@@ -26,6 +26,7 @@
 #include <rclcpp/publisher_options.hpp>
 #include <tf2_ros/qos.hpp>
 #include "pointcloud_filter.h"
+#include "disparity_filter.h"
 #include "align_depth_filter.h"
 #include "occupancy_grid_utils.h"
 #include "pose_utils.h"
@@ -231,7 +232,8 @@ void BaseRealSenseNode::setupFilters()
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::decimation_filter>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::hdr_merge>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::sequence_id_filter>(), _parameters, _logger));
-    _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::disparity_transform>(), _parameters, _logger));
+    _depth_to_disparity_filter = std::make_shared<DisparityFilter>(_node, _parameters, _logger);
+    _filters.push_back(_depth_to_disparity_filter);
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::spatial_filter>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::temporal_filter>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::hole_filling_filter>(), _parameters, _logger));
@@ -691,6 +693,7 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
         {
             frameset = filter_it->Process(frameset);
         }
+        _depth_to_disparity_filter->Publish(frameset, t, OPTICAL_FRAME_ID(DEPTH));
 
         ROS_DEBUG("List of frameset after applying filters: size: %d", static_cast<int>(frameset.size()));
         bool sent_depth_frame(false);
@@ -1579,9 +1582,14 @@ void BaseRealSenseNode::publishFrame(
     // Publish stream image
     if (stream_format == RS2_FORMAT_DISPARITY32)
     {
-        // Logged even without subscribers, so that the missing depth is noticed at startup
-        RCLCPP_ERROR_THROTTLE(_logger, *_node.get_clock(), 5000,
-            "Depth is in disparity format and can't be published. Set disparity_to_depth.enable to true to get depth images.");
+        // Disparity has its own topic, so this is an error only for those who wait for the depth image
+        if ((image_publishers.find(stream) != image_publishers.end()) &&
+            (0 != image_publishers.at(stream)->get_subscription_count()))
+        {
+            RCLCPP_ERROR_THROTTLE(_logger, *_node.get_clock(), 5000,
+                "Depth is in disparity format and can't be published. Set disparity_to_depth.enable to true to get depth images, "
+                "or read disparity from the depth/disparity topic.");
+        }
     }
     else if (image_publishers.find(stream) != image_publishers.end())
     {
