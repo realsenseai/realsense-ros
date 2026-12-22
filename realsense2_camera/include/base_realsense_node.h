@@ -412,6 +412,7 @@ namespace realsense2_camera
         rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr _occupancy_publisher;
         rclcpp::Publisher<vision_msgs::msg::Detection2DArray>::SharedPtr _object_detection_publisher;
         std::string _object_detection_frame_id;
+        rs2::stream_profile _object_detection_color_profile;  // gives the TF of the detections' frame
         rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr _occupancy_certainty_publisher;
         rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr _odom_publisher;
         std::shared_ptr<tf2_ros::TransformBroadcaster> _pose_tf_broadcaster;

@@ -43,7 +43,9 @@ TEST(ObjectDetectionUtils, CenterOfMassOnlyWhenValid)
     rs2_object_detection d = {};
     d.world_position = { 0.1f, -0.2f, 1.5f };
     EXPECT_DOUBLE_EQ(0, toDetection2D(d).results[0].pose.pose.position.z);
+    EXPECT_DOUBLE_EQ(-1, toDetection2D(d).results[0].pose.covariance[0]);
     d.center_of_mass_valid = 1;
+    EXPECT_DOUBLE_EQ(0, toDetection2D(d).results[0].pose.covariance[0]);
     auto p = toDetection2D(d).results[0].pose.pose.position;
     EXPECT_FLOAT_EQ(0.1f, p.x);
     EXPECT_FLOAT_EQ(-0.2f, p.y);

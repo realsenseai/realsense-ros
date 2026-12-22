@@ -22,7 +22,7 @@ namespace realsense2_camera {
 namespace object_detection_utils {
 
 // One SDK detection -> vision_msgs: box center and size in pixels, score 0-100 -> [0, 1],
-// center of mass (meters, camera coordinates) only when the camera reports it
+// center of mass (meters, camera coordinates) only when the camera reports it, else pose covariance[0] = -1
 inline vision_msgs::msg::Detection2D toDetection2D(const rs2_object_detection& d)
 {
     vision_msgs::msg::Detection2D detection;
@@ -40,6 +40,8 @@ inline vision_msgs::msg::Detection2D toDetection2D(const rs2_object_detection& d
         result.pose.pose.position.y = d.world_position.y;
         result.pose.pose.position.z = d.world_position.z;
     }
+    else
+        result.pose.covariance[0] = -1;
     return detection;
 }
 
