@@ -453,8 +453,7 @@ namespace realsense2_camera
         std::shared_ptr<NamedFilter> _colorizer_filter;
         std::shared_ptr<AlignDepthFilter> _align_depth_filter;
         std::shared_ptr<PointcloudFilter> _pc_filter;
-        std::shared_ptr<DisparityFilter> _disparity_filter;
-        std::shared_ptr<NamedFilter> _disparity_to_depth_filter;
+        std::shared_ptr<DisparityFilter> _depth_to_disparity_filter;
         std::vector<std::shared_ptr<NamedFilter>> _filters;
         std::vector<rs2::sensor> _dev_sensors;
         std::vector<std::unique_ptr<RosSensor>> _available_ros_sensors;

@@ -32,14 +32,15 @@ namespace realsense2_camera
             DisparityFilter(RosNodeBase& node, std::shared_ptr<Parameters> parameters, rclcpp::Logger logger);
 
             void Publish(const rs2::frameset& frameset, const rclcpp::Time& t, const std::string& frame_id);
-            bool hasSubscribers();
 
         private:
+            void setParameters();
             void setPublisher();
 
         private:
             RosNodeBase& _node;
             std::mutex _mutex_publisher;
             rclcpp::Publisher<stereo_msgs::msg::DisparityImage>::SharedPtr _disparity_publisher;
+            std::string _disparity_qos;
     };
 }

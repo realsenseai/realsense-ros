@@ -14,6 +14,7 @@
 
 
 #include <disparity_filter.h>
+#include <opencv2/core/mat.hpp>
 #include <sensor_msgs/image_encodings.hpp>
 
 
@@ -27,13 +28,39 @@ static constexpr float FAR_DEPTH_M = 10.0f;
 
 DisparityFilter::DisparityFilter(RosNodeBase& node, std::shared_ptr<Parameters> parameters, rclcpp::Logger logger):
     NamedFilter(std::make_shared<rs2::disparity_transform>(true), parameters, logger, false, false),
-    _node(node)
+    _node(node),
+    _disparity_qos(DEFAULT_QOS)
 {
+    setParameters();
+}
+
+void DisparityFilter::setParameters()
+{
+    std::string module_name = create_graph_resource_name(rs2_to_ros(_filter->get_info(RS2_CAMERA_INFO_NAME)));
+    std::string param_name = module_name + "." + std::string("disparity_qos");
+    rcl_interfaces::msg::ParameterDescriptor crnt_descriptor;
+    crnt_descriptor.description = "Available options are:\n" + list_available_qos_strings();
+    // The callback also runs for the launch value, and keeps the default if that value is unknown
+    _params.getParameters()->setParam<std::string>(param_name, DEFAULT_QOS, [this](const rclcpp::Parameter& parameter)
+            {
+                try
+                {
+                    qos_string_to_qos(parameter.get_value<std::string>());
+                    _disparity_qos = parameter.get_value<std::string>();
+                    ROS_WARN_STREAM("re-enable the filter for the change to take effect.");
+                }
+                catch(const std::exception& e)
+                {
+                    ROS_ERROR_STREAM("Given value, " << parameter.get_value<std::string>() << " is unknown. Set ROS param back to: " << _disparity_qos);
+                    _params.getParameters()->queueSetRosValue(parameter.get_name(), _disparity_qos);
+                }
+            }, crnt_descriptor);
+    _parameters_names.push_back(param_name);
+    // After the QoS, because it creates the publisher when the filter is enabled at launch
     NamedFilter::setParameters([this](const rclcpp::Parameter& )
         {
             setPublisher();
         });
-    setPublisher();
 }
 
 void DisparityFilter::setPublisher()
@@ -42,19 +69,13 @@ void DisparityFilter::setPublisher()
     if ((_is_enabled) && (!_disparity_publisher))
     {
         _disparity_publisher = _node.create_publisher<stereo_msgs::msg::DisparityImage>("~/depth/disparity",
-                                rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos_string_to_qos(DEFAULT_QOS)),
-                                            qos_string_to_qos(DEFAULT_QOS)));
+                                rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos_string_to_qos(_disparity_qos)),
+                                            qos_string_to_qos(_disparity_qos)));
     }
     else if ((!_is_enabled) && (_disparity_publisher))
     {
         _disparity_publisher.reset();
     }
-}
-
-bool DisparityFilter::hasSubscribers()
-{
-    std::lock_guard<std::mutex> lock_guard(_mutex_publisher);
-    return _disparity_publisher && (0 != _disparity_publisher->get_subscription_count());
 }
 
 void DisparityFilter::Publish(const rs2::frameset& frameset, const rclcpp::Time& t, const std::string& frame_id)
@@ -86,15 +107,8 @@ void DisparityFilter::Publish(const rs2::frameset& frameset, const rclcpp::Time&
     msg->image.data.resize(msg->image.step * height);
 
     // Invalid pixels are 0 and stay 0, below min_disparity
-    const auto* src_bytes = static_cast<const uint8_t*>(frame.get_data());
-    const auto src_stride = static_cast<size_t>(frame.get_stride_in_bytes());
-    float* dst = reinterpret_cast<float*>(msg->image.data.data());
-    for (uint32_t y = 0; y < height; ++y)
-    {
-        const float* src_row = reinterpret_cast<const float*>(src_bytes + y * src_stride);
-        for (uint32_t x = 0; x < width; ++x)
-            *dst++ = src_row[x] / SDK_DISPARITY_SCALE;
-    }
+    cv::Mat(height, width, CV_32FC1, const_cast<void*>(frame.get_data()), frame.get_stride_in_bytes())
+        .convertTo(cv::Mat(height, width, CV_32FC1, msg->image.data.data()), CV_32F, 1.0 / SDK_DISPARITY_SCALE);
 
     msg->f = f;
     msg->t = baseline_m;
