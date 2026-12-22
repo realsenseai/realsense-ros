@@ -282,9 +282,16 @@ void BaseRealSenseNode::publishDynamicTransforms()
             rclcpp::Time t = _node.now();
             try
             {
+                // A frame used by two streams (e.g. depth by Depth and the device point cloud) is listed once per stream:
+                // send it once, as TF listeners warn about repeated data
+                std::vector<geometry_msgs::msg::TransformStamped> msgs;
                 for(auto& msg : _static_tf_msgs)
+                {
                     msg.header.stamp = t;
-                _dynamic_tf_broadcaster->sendTransform(_static_tf_msgs);
+                    if (std::none_of(msgs.begin(), msgs.end(), compare_tf_ids(msg.header.frame_id, msg.child_frame_id)))
+                        msgs.push_back(msg);
+                }
+                _dynamic_tf_broadcaster->sendTransform(msgs);
             }
             catch(const std::exception& e)
             {

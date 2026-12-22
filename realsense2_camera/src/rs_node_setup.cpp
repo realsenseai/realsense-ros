@@ -271,12 +271,13 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
 
         if (_publish_tf)
         {
-            // The device point cloud is published in the depth optical frame: its TF is the depth one (see startUpdatedSensors).
-            // Object detection uses the Color frame: it is kept in TF while detections are published.
+            // The device point cloud and the detections added a copy of the depth or Color TF (see startUpdatedSensors):
+            // each stream erases its own copy, so the frame stays in TF while another stream still uses it.
             if (profile.stream_type() == RS2_STREAM_POINT_CLOUD)
                 eraseTransformMsgs(DEPTH, _base_profile);
-            else if (!profile.is<rs2::perception_stream_profile>()
-                     && !(_object_detection_publisher && OPTICAL_FRAME_ID(sip) == _object_detection_frame_id))
+            else if (profile.is<rs2::perception_stream_profile>())
+                eraseTransformMsgs({RS2_STREAM_COLOR, _object_detection_color_profile.stream_index()}, _object_detection_color_profile);
+            else
                 eraseTransformMsgs(sip, profile);
         }
     }
