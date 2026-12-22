@@ -112,6 +112,7 @@ find_package(realsense2_camera_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(stereo_msgs REQUIRED)
 find_package(vision_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(tf2 REQUIRED)
@@ -179,6 +180,7 @@ set(SOURCES
     src/sensor_params.cpp
     src/named_filter.cpp
     src/pointcloud_filter.cpp
+    src/disparity_filter.cpp
     src/align_depth_filter.cpp
     src/profile_manager.cpp
     src/image_publisher.cpp
@@ -246,6 +248,7 @@ set(INCLUDES
     include/sensor_params.h
     include/named_filter.h
     include/pointcloud_filter.h
+    include/disparity_filter.h
     include/align_depth_filter.h
     include/ros_param_backend.h
     include/profile_manager.h
@@ -291,6 +294,7 @@ set(dependencies
   std_srvs
   std_msgs
   sensor_msgs
+  stereo_msgs
   nav_msgs
   vision_msgs
   tf2
@@ -308,6 +312,7 @@ set (targets
   ${std_msgs_TARGETS}
   ${SENSOR_MSGS_TARGET}
   ${nav_msgs_TARGETS}
+  ${stereo_msgs_TARGETS}
   ${vision_msgs_TARGETS}
   tf2::tf2
   tf2_ros::tf2_ros
