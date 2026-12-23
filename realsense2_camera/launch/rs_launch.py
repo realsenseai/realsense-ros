@@ -102,6 +102,7 @@ configurable_parameters = [{'name': 'camera_name',                  'default': '
                            {'name': 'depth_mapping_camera.labeled_point_cloud_profile', 'default': '0,0,0', 'description': "'Label PointCloud stream profile'"},
                            {'name': 'perception.labeled_point_cloud_profile', 'default': '0,0,0', 'description': "'Label PointCloud stream profile (D585)'"},
                            {'name': 'enable_occupancy',             'default': 'false', 'description': "'enable occupancy stream'"},
+                           {'name': 'enable_custom_nn',             'default': 'false', 'description': "'enable custom NN stream (D585), cannot run with object detection'"},
                            {'name': 'enable_object_detection',      'default': 'false', 'description': "'enable object detection stream (D585), published as vision_msgs/Detection2DArray'"},
                            {'name': 'enable_pose',                  'default': 'false', 'description': "'enable the pose stream, published as ~/odom/sample (beta)'"},
                            {'name': 'depth_mapping_camera.occupancy_profile', 'default': '0,0,0', 'description': "'Occupancy stream profile'"},
