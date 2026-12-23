@@ -713,9 +713,11 @@ The model and classes are the Perception sensor options, published as parameters
 
 Both can change only while no Mapping stream (segmentation, occupancy, labeled point cloud or device point cloud) streams; set them at launch, or disable the stream first. The mask is one of the Mapping streams, so it streams instead of occupancy, labeled point cloud and the device point cloud, not beside them.
 
-Known limit in dual RGB (2C) on FW 7.63.59102.19930: next to *color1*, the mask gets frames only when it is opened after the first color frame (set `enable_segmentation` to true once color streams), and depth cannot stream together with the mask.
+Known limits on FW 7.63.59102.19930:
+- Color and depth stream next to the mask at 640x360 and at the frame rate of the mask. With their default profiles, or with another frame rate, the camera refuses to start them (`VIDIOC_STREAMON` error) and the node does not start. Set their profiles as in the example below, or disable them.
+- In dual RGB (2C), next to *color1*, the mask gets frames only when it is opened after the first color frame (set `enable_segmentation` to true once color streams), and depth cannot stream together with the mask.
 
-For example: `ros2 launch realsense2_camera rs_launch.py enable_segmentation:=true perception.segmentation_class:=1`
+For example: `ros2 launch realsense2_camera rs_launch.py enable_segmentation:=true perception.segmentation_class:=1 rgb_camera.color_profile:=640x360x30 depth_module.depth_profile:=640x360x30`
 
 <hr>
 
