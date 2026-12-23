@@ -55,6 +55,8 @@ jobs:
       DOCKER_IMAGE: ros:jazzy-ros-core
       # ros2-development needs a newer librealsense2 than the one released to the ROS package servers
       UPSTREAM_WORKSPACE: 'github:realsenseai/librealsense#development'
+      # ros_buildfarm compiles on one core and has no setting for it, so pass MAKEFLAGS to its build containers
+      BEFORE_RUN_PRERELEASE_SCRIPT: sed -i 's/ -e=TRAVIS=/ -e=MAKEFLAGS=-j4&/' "$WORKSPACE/prerelease_build_underlay.sh"
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 #v6.1.0
