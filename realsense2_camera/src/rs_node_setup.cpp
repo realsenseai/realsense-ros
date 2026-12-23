@@ -256,6 +256,8 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
             _odom_publisher.reset();
             _pose_tf_broadcaster.reset();
         }
+        else if (profile.is<rs2::perception_stream_profile>())
+            _object_detection_publisher.reset();
         else if (profile.is<rs2::motion_stream_profile>())
         {
             _is_accel_enabled = false;
@@ -269,9 +271,12 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
 
         if (_publish_tf)
         {
-            // The device point cloud is published in the depth optical frame: its TF is the depth one (see startUpdatedSensors).
+            // The device point cloud and the detections added a copy of the depth or Color TF (see startUpdatedSensors):
+            // each stream erases its own copy, so the frame stays in TF while another stream still uses it.
             if (profile.stream_type() == RS2_STREAM_POINT_CLOUD)
                 eraseTransformMsgs(DEPTH, _base_profile);
+            else if (profile.is<rs2::perception_stream_profile>())
+                eraseTransformMsgs({RS2_STREAM_COLOR, _object_detection_color_profile.stream_index()}, _object_detection_color_profile);
             else
                 eraseTransformMsgs(sip, profile);
         }
@@ -410,6 +415,18 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
             if (_publish_tf)
                 _pose_tf_broadcaster = std::make_shared<tf2_ros::TransformBroadcaster>(_node);
         }
+        else if (profile.is<rs2::perception_stream_profile>())
+        {
+            // Boxes are in pixels of the lowest Color stream: Color 0, or Color 1 in dual RGB (D585 2C)
+            for (auto&& ros_sensor : _available_ros_sensors)
+                for (auto&& p : ros_sensor->get_stream_profiles())
+                    if (p.stream_type() == RS2_STREAM_COLOR && (!_object_detection_color_profile
+                            || p.stream_index() < _object_detection_color_profile.stream_index()))
+                        _object_detection_color_profile = p;
+            _object_detection_frame_id = OPTICAL_FRAME_ID((stream_index_pair{RS2_STREAM_COLOR, _object_detection_color_profile.stream_index()}));
+            _object_detection_publisher = _node.create_publisher<vision_msgs::msg::Detection2DArray>("~/object_detection/detections",
+                rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos));
+        }
         else if (profile.is<rs2::motion_stream_profile>())
         {
             if(profile.stream_type() == RS2_STREAM_ACCEL)
@@ -438,7 +455,8 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
         _metadata_publishers[sip] = _node.create_publisher<realsense2_camera_msgs::msg::Metadata>(topic_metadata, 
             rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(info_qos), info_qos));
 
-        if (!((rs2::stream_profile)profile==(rs2::stream_profile)_base_profile))
+        // Object detection has no pose of its own (the SDK registers no extrinsics for it)
+        if (!((rs2::stream_profile)profile==(rs2::stream_profile)_base_profile) && !profile.is<rs2::perception_stream_profile>())
         {
 
             // intra-process do not support latched QoS, so we need to disable intra-process for this topic
@@ -588,9 +606,10 @@ void BaseRealSenseNode::startUpdatedSensors(const SensorChanges& changes)
                         std::lock_guard<std::mutex> lock_guard(_publish_tf_mutex);
                         for (auto &profile : wanted_profiles)
                         {
-                            // The device point cloud is published in the depth optical frame, which exists in TF even when
-                            // Depth is not streaming (enable_depth:=false).
-                            calcAndAppendTransformMsgs(profile.stream_type() == RS2_STREAM_POINT_CLOUD ? _base_profile : profile, _base_profile);
+                            // The device point cloud is published in the depth optical frame and the detections in the Color
+                            // optical frame: these frames exist in TF even when Depth or Color is not streaming.
+                            calcAndAppendTransformMsgs(profile.stream_type() == RS2_STREAM_POINT_CLOUD ? _base_profile
+                                : profile.is<rs2::perception_stream_profile>() ? _object_detection_color_profile : profile, _base_profile);
                         }
                     }
 

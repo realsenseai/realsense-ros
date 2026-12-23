@@ -30,6 +30,7 @@
 #include "align_depth_filter.h"
 #include "occupancy_grid_utils.h"
 #include "pose_utils.h"
+#include "object_detection_utils.h"
 
 using namespace realsense2_camera;
 
@@ -715,6 +716,10 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
                 publishLabeledPointCloud(f.as<rs2::labeled_points>(), t);
                 publishMetadata(f, t, OPTICAL_FRAME_ID(sip));
             }
+            else if (f.is<rs2::object_detection_frame>())
+            {
+                publishObjectDetection(f.as<rs2::object_detection_frame>(), t);
+            }
             else if (stream_type == RS2_STREAM_POINT_CLOUD)
             {
                 publishDevicePointCloud(f, t);
@@ -775,6 +780,10 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
     else if (frame.get_profile().stream_type() == RS2_STREAM_POSE)
     {
         publishPoseFrame(frame, t);
+    }
+    else if (frame.is<rs2::object_detection_frame>())
+    {
+        publishObjectDetection(frame.as<rs2::object_detection_frame>(), t);
     }
     else if (frame.is<rs2::video_frame>())
     {
@@ -1379,6 +1388,25 @@ void BaseRealSenseNode::publishOccupancyFrame(rs2::frame f, const rclcpp::Time& 
 
     // occ_wanted was checked (and returned on) above - always true here.
     _occupancy_publisher->publish(msg);
+}
+
+void BaseRealSenseNode::publishObjectDetection(rs2::object_detection_frame od, const rclcpp::Time& t)
+{
+    if (!_object_detection_publisher)
+        return;
+    publishMetadata(od, t, _object_detection_frame_id);
+    if (0 == _object_detection_publisher->get_subscription_count())
+        return;
+
+    vision_msgs::msg::Detection2DArray msg;
+    msg.header.stamp = t;
+    msg.header.frame_id = _object_detection_frame_id;
+    for (unsigned int i = 0; i < od.get_detection_count(); ++i)
+    {
+        msg.detections.push_back(object_detection_utils::toDetection2D(od.get_detection(i)));
+        msg.detections.back().header = msg.header;
+    }
+    _object_detection_publisher->publish(msg);
 }
 
 void BaseRealSenseNode::publishLabeledPointCloud(rs2::labeled_points lpc, const rclcpp::Time& t)

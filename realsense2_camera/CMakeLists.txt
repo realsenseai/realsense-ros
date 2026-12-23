@@ -113,6 +113,7 @@ find_package(std_srvs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(stereo_msgs REQUIRED)
+find_package(vision_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(diagnostic_updater REQUIRED)
@@ -295,6 +296,7 @@ set(dependencies
   sensor_msgs
   stereo_msgs
   nav_msgs
+  vision_msgs
   tf2
   tf2_ros
   diagnostic_updater
@@ -311,6 +313,7 @@ set (targets
   ${SENSOR_MSGS_TARGET}
   ${nav_msgs_TARGETS}
   ${stereo_msgs_TARGETS}
+  ${vision_msgs_TARGETS}
   tf2::tf2
   tf2_ros::tf2_ros
   diagnostic_updater::diagnostic_updater
@@ -466,6 +469,11 @@ if(BUILD_TESTING)
   # Unit tests for the device point cloud repacking helper
   ament_add_gtest(test_device_pointcloud_utils test/unit/test_device_pointcloud_utils.cpp)
   target_include_directories(test_device_pointcloud_utils PRIVATE include)
+
+  # Unit tests for the object detection -> vision_msgs conversion
+  ament_add_gtest(test_object_detection_utils test/unit/test_object_detection_utils.cpp)
+  target_include_directories(test_object_detection_utils PRIVATE include)
+  target_link_libraries(test_object_detection_utils ${vision_msgs_TARGETS} realsense2::realsense2)
 
   find_package(ament_cmake_pytest REQUIRED)
   set(_pytest_folders
