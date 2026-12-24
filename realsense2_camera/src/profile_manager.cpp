@@ -92,8 +92,8 @@ void ProfilesManager::registerSensorUpdateParam(std::string template_name,
         std::string param_name = applyTemplateName(template_name, sip);
         if (params.find(sip) == params.end())
         {
-            if (sip == INFRA0)
-                // Disabling Infra 0 stream by default
+            if (sip == INFRA0 || param_name == "enable_custom_nn")
+                // Disabling Infra 0 and Custom NN streams by default (Custom NN by name, not all supported SDKs define it)
                 params[sip] = std::make_shared<T>(false);
             else
                 params[sip] = std::make_shared<T>(sip_default_profiles.count(sip) ? value : T{});
