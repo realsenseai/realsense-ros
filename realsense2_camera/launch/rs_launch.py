@@ -110,6 +110,8 @@ configurable_parameters = [{'name': 'camera_name',                  'default': '
                            {'name': 'enable_point_cloud',           'default': 'false', 'description': "'enable device point cloud stream (turned on automatically by pointcloud.source:=device)'"},
                            {'name': 'depth_mapping_camera.point_cloud_profile', 'default': '0,0,0', 'description': "'Device point cloud stream profile'"},
                            {'name': 'perception.point_cloud_profile', 'default': '0,0,0', 'description': "'Device point cloud stream profile (D585)'"},
+                           {'name': 'enable_segmentation',          'default': 'false', 'description': "'enable segmentation mask stream (D585)'"},
+                           {'name': 'perception.segmentation_profile', 'default': '0,0,0', 'description': "'Segmentation mask stream profile (D585)'"},
                           ]
 
 def declare_configurable_parameters(parameters):

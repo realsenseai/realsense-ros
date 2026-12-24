@@ -55,6 +55,7 @@ Note: A redirection from the previous name IntelRealSense is currently in place,
      * [Extrinsics from sensor A to sensor B](#extrinsics-from-sensor-a-to-sensor-b)
      * [Topics](#published-topics)
      * [Pose Odometry Topic](#pose-odometry-topic)
+     * [Segmentation Mask Topic](#segmentation-mask-topic)
      * [RGBD Topic](#rgbd-topic)
      * [Diagnostics Topic](#diagnostics-topic)
      * [RViz2 Plugin](#rviz2-plugin)
@@ -703,6 +704,28 @@ Enabling it with `enable_pose:=true` adds:
 With the pose, the FW streams depth and color only at 848x480x30 (verified at 848x480x30; larger ones such as 1280x720 time out, which shows as `Frames didn't arrived` warnings) and does not deliver accel/gyro.
 For example: `enable_pose:=true depth_module.depth_profile:=848x480x30 rgb_camera.color_profile:=848x480x30`
 Set `enable_pose` at launch: the FW takes the pose before the other streams, so enabling it while depth or color already stream fails with `Tracker started but sent no pose` (the other streams keep running).
+
+<hr>
+
+## Segmentation Mask Topic
+
+D585 with segmentation FW (needs a librealsense version with `RS2_STREAM_SEGMENTATION`) streams an RGB segmentation mask over USB. It is off by default (like the other Mapping streams); enabling it with `enable_segmentation:=true` adds:
+- `/camera/camera/segmentation/image_raw` (`sensor_msgs/Image`, `mono8`, 640x360 at 30 or 15 fps, set with `perception.segmentation_profile`): each pixel holds one class, not a set of flags: 0 none, 1 floor, 2 person, 3 forklift (`rs2_segmentation_class` + 1, or 0 for no class). The mask lines up pixel for pixel with the color image it is built from. There is no `camera_info`: the mask has no intrinsics of its own.
+- `/camera/camera/segmentation/metadata`, with the classes the frame was built with, the segmentation mode (always 1, the camera has one model) and the color frame counter it was built from.
+- `/camera/camera/extrinsics/depth_to_segmentation` and a TF for the segmentation frame. librealsense has no extrinsics for the mask yet, so they are the identity (with a warning at startup): use the color frame the mask comes from instead.
+
+The mask is part of the synced framesets (`enable_sync`, filters) like the other image streams. Its metadata also gives the color frame it was built from (`color_frame_counter`).
+
+The classes are a Perception sensor option, published as a parameter:
+- `perception.segmentation_class`: the classes to segment, 1 floor, 2 person, 4 forklift (`1 << rs2_segmentation_class`), added together (e.g. 3 = floor and person), at least one. The range maximum is the classes the camera supports.
+
+It can change only while no Mapping stream (segmentation, occupancy, labeled point cloud or device point cloud) streams; set it at launch, or disable the stream first. The mask is one of the Mapping streams, so it streams instead of occupancy, labeled point cloud and the device point cloud, not beside them.
+
+Known limits on FW 7.63.59102.19930:
+- Color and depth stream next to the mask at 640x360 and at the frame rate of the mask. With their default profiles, or with another frame rate, the camera refuses to start them (`VIDIOC_STREAMON` error) and the node does not start. Set their profiles as in the example below, or disable them.
+- In dual RGB (2C), next to *color1*, the mask gets frames only when it is opened after the first color frame (set `enable_segmentation` to true once color streams), and depth cannot stream together with the mask.
+
+For example: `ros2 launch realsense2_camera rs_launch.py enable_segmentation:=true perception.segmentation_class:=1 rgb_camera.color_profile:=640x360x30 depth_module.depth_profile:=640x360x30`
 
 <hr>
 
