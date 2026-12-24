@@ -54,6 +54,12 @@ jobs:
         rosdep init || true
         rosdep update --rosdistro ${{ matrix.ros_distro }} --include-eol-distros
 
+    # Rolling packages sync more often than the ros:rolling-ros-core image is rebuilt. Without this,
+    # rosdep installs new packages on top of the image's older ones, and they may not work together.
+    - name: Upgrade the image's ROS packages
+      if: ${{ matrix.ros_distro == 'rolling' }}
+      run: apt-get upgrade -y
+
     - name: Setup ROS2 Workspace
       run: |
         mkdir -p $GITHUB_WORKSPACE/ros2/src
