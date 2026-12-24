@@ -37,7 +37,7 @@ def generate_launch_description():
     xacro_path = os.path.join(get_package_share_directory('realsense2_description'), 'urdf', params['model'])
     urdf = xacro.process_file(
         xacro_path, mappings={'use_nominal_extrinsics': 'true', 'add_plug': 'true'}
-    ).toprettyxml(indent='  ')
+    ).documentElement.toxml()
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
