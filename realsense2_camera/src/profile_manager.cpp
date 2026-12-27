@@ -86,14 +86,15 @@ void ProfilesManager::registerSensorUpdateParam(std::string template_name,
     // This function registers parameters that their modification requires a sensor update.
     // For each pair of stream-index, Function add a parameter to <params>, if does not exist yet, and advertise it by <template_name>.
     // parameters in <params> are dynamically being updated.
-    auto sip_default_profiles = getDefaultProfiles();
+    // Only streams the SDK marks as default start with <value>. The fallback profiles don't turn streams on.
+    auto sip_default_profiles = getSdkDefaultProfiles();
     for (auto& sip : unique_sips)
     {
         std::string param_name = applyTemplateName(template_name, sip);
         if (params.find(sip) == params.end())
         {
-            if (sip == INFRA0 || param_name == "enable_custom_nn")
-                // Disabling Infra 0 and Custom NN streams by default (Custom NN by name, not all supported SDKs define it)
+            if (sip == INFRA0)
+                // Disabling Infra 0 stream by default
                 params[sip] = std::make_shared<T>(false);
             else
                 params[sip] = std::make_shared<T>(sip_default_profiles.count(sip) ? value : T{});
@@ -117,7 +118,7 @@ bool ProfilesManager::isTypeExist()
     return (!_enabled_profiles.empty());
 }
 
-std::map<stream_index_pair, rs2::stream_profile> ProfilesManager::getDefaultProfiles()
+std::map<stream_index_pair, rs2::stream_profile> ProfilesManager::getSdkDefaultProfiles()
 {
     std::map<stream_index_pair, rs2::stream_profile> sip_default_profiles;
     if (_all_profiles.empty()) 
@@ -132,15 +133,18 @@ std::map<stream_index_pair, rs2::stream_profile> ProfilesManager::getDefaultProf
         }
     }
 
-    if (sip_default_profiles.empty())
-        sip_default_profiles = getFallbackProfiles();
-
     return sip_default_profiles;
+}
+
+std::map<stream_index_pair, rs2::stream_profile> ProfilesManager::getDefaultProfiles()
+{
+    auto sip_default_profiles = getSdkDefaultProfiles();
+    return sip_default_profiles.empty() ? getFallbackProfiles() : sip_default_profiles;
 }
 
 std::map<stream_index_pair, rs2::stream_profile> ProfilesManager::getFallbackProfiles()
 {
-    ROS_INFO_STREAM("No default profile found. Setting the first available profile as the default one.");
+    ROS_INFO_STREAM("No default profile found. Taking the starting profile values from the first available profile.");
     rs2::stream_profile first_profile = _all_profiles.front();
     return { { { first_profile.stream_type(), first_profile.stream_index() }, first_profile } };
 }

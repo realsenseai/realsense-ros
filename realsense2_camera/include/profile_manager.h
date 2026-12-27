@@ -58,6 +58,9 @@ namespace realsense2_camera
 
         protected:
             virtual std::map<stream_index_pair, rs2::stream_profile> getFallbackProfiles();
+            // The profiles the SDK marks as default. Empty if it marks none.
+            std::map<stream_index_pair, rs2::stream_profile> getSdkDefaultProfiles();
+            // Starting values (resolution, frame rate, format): the SDK default profiles, else the fallback ones.
             std::map<stream_index_pair, rs2::stream_profile> getDefaultProfiles();
 
         protected:
