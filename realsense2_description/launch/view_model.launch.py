@@ -16,11 +16,11 @@
 import os
 import launch
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 import launch.events
 from ament_index_python.packages import get_package_share_directory
 import sys
-sys.path.append(os.path.dirname(os.path.realpath(__file__)))
-from launch_utils import to_urdf
+import xacro
 
 
 def generate_launch_description():
@@ -35,7 +35,9 @@ def generate_launch_description():
 
     rviz_config_dir = os.path.join(get_package_share_directory('realsense2_description'), 'rviz', 'urdf.rviz')
     xacro_path = os.path.join(get_package_share_directory('realsense2_description'), 'urdf', params['model'])
-    urdf = to_urdf(xacro_path, {'use_nominal_extrinsics': 'true', 'add_plug': 'true'})
+    urdf = xacro.process_file(
+        xacro_path, mappings={'use_nominal_extrinsics': 'true', 'add_plug': 'true'}
+    ).documentElement.toxml()
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
@@ -50,6 +52,6 @@ def generate_launch_description():
         executable='robot_state_publisher',
         namespace='',
         output='screen',
-        arguments=[urdf]
+        parameters=[{'robot_description': ParameterValue(urdf, value_type=str)}]
         )
     return launch.LaunchDescription([rviz_node, model_node])
