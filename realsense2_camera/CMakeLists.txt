@@ -112,6 +112,8 @@ find_package(realsense2_camera_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(stereo_msgs REQUIRED)
+find_package(vision_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(diagnostic_updater REQUIRED)
@@ -152,9 +154,9 @@ else()
   set(SENSOR_MSGS_TARGET ${sensor_msgs_LIBRARIES})
 endif()
 
-find_package(realsense2 2.59.0)
+find_package(realsense2 2.60.0)
 if (BUILD_ACCELERATE_GPU_WITH_GLSL)
-  find_package(realsense2-gl 2.59.0)
+  find_package(realsense2-gl 2.60.0)
 endif()
 if(NOT realsense2_FOUND)
     message(FATAL_ERROR "\n\n RealSense SDK 2.0 is missing, please install it from https://github.com/realsenseai/librealsense/releases\n\n")
@@ -178,6 +180,7 @@ set(SOURCES
     src/sensor_params.cpp
     src/named_filter.cpp
     src/pointcloud_filter.cpp
+    src/disparity_filter.cpp
     src/align_depth_filter.cpp
     src/profile_manager.cpp
     src/image_publisher.cpp
@@ -245,6 +248,7 @@ set(INCLUDES
     include/sensor_params.h
     include/named_filter.h
     include/pointcloud_filter.h
+    include/disparity_filter.h
     include/align_depth_filter.h
     include/ros_param_backend.h
     include/profile_manager.h
@@ -290,7 +294,9 @@ set(dependencies
   std_srvs
   std_msgs
   sensor_msgs
+  stereo_msgs
   nav_msgs
+  vision_msgs
   tf2
   tf2_ros
   diagnostic_updater
@@ -306,6 +312,8 @@ set (targets
   ${std_msgs_TARGETS}
   ${SENSOR_MSGS_TARGET}
   ${nav_msgs_TARGETS}
+  ${stereo_msgs_TARGETS}
+  ${vision_msgs_TARGETS}
   tf2::tf2
   tf2_ros::tf2_ros
   diagnostic_updater::diagnostic_updater
@@ -454,9 +462,18 @@ if(BUILD_TESTING)
   ament_add_gtest(test_occupancy_grid_utils test/unit/test_occupancy_grid_utils.cpp)
   target_include_directories(test_occupancy_grid_utils PRIVATE include)
 
+  # Unit tests for the pose axes conversion helper
+  ament_add_gtest(test_pose_utils test/unit/test_pose_utils.cpp)
+  target_include_directories(test_pose_utils PRIVATE include)
+
   # Unit tests for the device point cloud repacking helper
   ament_add_gtest(test_device_pointcloud_utils test/unit/test_device_pointcloud_utils.cpp)
   target_include_directories(test_device_pointcloud_utils PRIVATE include)
+
+  # Unit tests for the object detection -> vision_msgs conversion
+  ament_add_gtest(test_object_detection_utils test/unit/test_object_detection_utils.cpp)
+  target_include_directories(test_object_detection_utils PRIVATE include)
+  target_link_libraries(test_object_detection_utils ${vision_msgs_TARGETS} realsense2::realsense2)
 
   # Unit tests for the cross-stream hardware-clock elapsed-time helper
   ament_add_gtest(test_time_utils test/unit/test_time_utils.cpp)

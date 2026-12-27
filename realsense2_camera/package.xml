@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>realsense2_camera</name>
-  <version>4.59.0</version>
+  <version>4.60.0</version>
   <description>RealSense camera package allowing access to RealSense D400 3D cameras</description>
   <maintainer email="rsswsdk@realsensecloud.onmicrosoft.com">LibRealSense ROS Team</maintainer>
   <maintainer email="nir.azkiel@realsenseai.com">Nir Azkiel</maintainer>
@@ -14,7 +14,8 @@
   <author email="rsswsdk@realsensecloud.onmicrosoft.com">LibRealSense Team</author>
  
   <buildtool_depend>ament_cmake</buildtool_depend>
-  <depend>eigen</depend>
+  <build_depend>eigen</build_depend>
+  <build_export_depend>eigen</build_export_depend>
   <depend>builtin_interfaces</depend>
   <depend>cv_bridge</depend>
   <depend>image_transport</depend>
@@ -33,6 +34,8 @@
   <depend>std_srvs</depend>
   <depend>std_msgs</depend>
   <depend>nav_msgs</depend>
+  <depend>stereo_msgs</depend>
+  <depend>vision_msgs</depend>
   <depend>tf2</depend>
   <depend>tf2_ros</depend>
   <depend>diagnostic_updater</depend>
@@ -52,8 +55,14 @@
   <test_depend condition="$ROS_DISTRO != foxy">rosbag2_storage_default_plugins</test_depend>
   <test_depend condition="$ROS_DISTRO != foxy">rosbag2_py</test_depend>
   <test_depend condition="$ROS_DISTRO != foxy">python3-pil</test_depend>
+  <test_depend condition="$ROS_DISTRO != foxy">rclpy</test_depend>
+  <test_depend condition="$ROS_DISTRO != foxy">rcl_interfaces</test_depend>
+  <test_depend condition="$ROS_DISTRO != foxy">tf2_msgs</test_depend>
   
+  <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <build_depend>ros_environment</build_depend>
 
   <export>

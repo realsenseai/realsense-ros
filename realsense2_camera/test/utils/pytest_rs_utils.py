@@ -130,9 +130,11 @@ def db3_topic_messages(db3_filename, topic, msg_type):
     reader.open(rosbag2_py.StorageOptions(uri=db3_filename, storage_id='sqlite3'),
                 rosbag2_py.ConverterOptions('', ''))
     reader.set_filter(rosbag2_py.StorageFilter(topics=[topic]))
+    # Rolling removed read_next(); Humble and Jazzy don't have read_next_ext()
+    read_next = getattr(reader, 'read_next_ext', None) or reader.read_next
     msgs = []
     while reader.has_next():
-        _, data, _ = reader.read_next()
+        data = read_next()[1]
         msgs.append(deserialize_message(bytes(data), msg_type))
     return msgs
 

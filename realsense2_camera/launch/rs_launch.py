@@ -88,6 +88,7 @@ configurable_parameters = [{'name': 'camera_name',                  'default': '
                            {'name': 'spatial_filter.enable',        'default': 'false', 'description': 'enable_spatial_filter'},
                            {'name': 'temporal_filter.enable',       'default': 'false', 'description': 'enable_temporal_filter'},
                            {'name': 'disparity_filter.enable',      'default': 'false', 'description': 'enable_disparity_filter'},
+                           {'name': 'disparity_filter.disparity_qos', 'default': 'DEFAULT', 'description': 'QoS of the disparity topic'},
                            {'name': 'hole_filling_filter.enable',   'default': 'false', 'description': 'enable_hole_filling_filter'},
                            {'name': 'hdr_merge.enable',             'default': 'false', 'description': 'hdr_merge filter enablement flag'},
                            {'name': 'wait_for_device_timeout',      'default': '-1.', 'description': 'Timeout for waiting for device to connect (Seconds)'},
@@ -99,10 +100,16 @@ configurable_parameters = [{'name': 'camera_name',                  'default': '
                            {'name': 'safety_camera.safety_mode',    'default': '0', 'description': '[int] 0-Run, 1-Standby, 2-Service'},
                            {'name': 'enable_labeled_point_cloud',   'default': 'false', 'description': "'enable labeled point cloud stream'"},
                            {'name': 'depth_mapping_camera.labeled_point_cloud_profile', 'default': '0,0,0', 'description': "'Label PointCloud stream profile'"},
+                           {'name': 'perception.labeled_point_cloud_profile', 'default': '0,0,0', 'description': "'Label PointCloud stream profile (D585)'"},
                            {'name': 'enable_occupancy',             'default': 'false', 'description': "'enable occupancy stream'"},
+                           {'name': 'enable_custom_nn',             'default': 'false', 'description': "'enable custom NN stream (D585), cannot run with object detection'"},
+                           {'name': 'enable_object_detection',      'default': 'false', 'description': "'enable object detection stream (D585), published as vision_msgs/Detection2DArray'"},
+                           {'name': 'enable_pose',                  'default': 'false', 'description': "'enable the pose stream, published as ~/odom/sample (beta)'"},
                            {'name': 'depth_mapping_camera.occupancy_profile', 'default': '0,0,0', 'description': "'Occupancy stream profile'"},
+                           {'name': 'perception.occupancy_profile', 'default': '0,0,0', 'description': "'Occupancy stream profile (D585)'"},
                            {'name': 'enable_point_cloud',           'default': 'false', 'description': "'enable device point cloud stream (turned on automatically by pointcloud.source:=device)'"},
                            {'name': 'depth_mapping_camera.point_cloud_profile', 'default': '0,0,0', 'description': "'Device point cloud stream profile'"},
+                           {'name': 'perception.point_cloud_profile', 'default': '0,0,0', 'description': "'Device point cloud stream profile (D585)'"},
                           ]
 
 def declare_configurable_parameters(parameters):

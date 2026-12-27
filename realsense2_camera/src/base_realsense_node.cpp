@@ -26,8 +26,11 @@
 #include <rclcpp/publisher_options.hpp>
 #include <tf2_ros/qos.hpp>
 #include "pointcloud_filter.h"
+#include "disparity_filter.h"
 #include "align_depth_filter.h"
 #include "occupancy_grid_utils.h"
+#include "pose_utils.h"
+#include "object_detection_utils.h"
 #include "time_utils.h"
 
 using namespace realsense2_camera;
@@ -120,6 +123,7 @@ BaseRealSenseNode::BaseRealSenseNode(RosNodeBase& node,
     _enable_rgbd(ENABLE_RGBD),
     _is_color_enabled(false),
     _is_depth_enabled(false),
+    _align_color_index(-1),
     _is_accel_enabled(false),
     _is_gyro_enabled(false),
     _pointcloud(false),
@@ -230,7 +234,8 @@ void BaseRealSenseNode::setupFilters()
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::decimation_filter>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::hdr_merge>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::sequence_id_filter>(), _parameters, _logger));
-    _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::disparity_transform>(), _parameters, _logger));
+    _depth_to_disparity_filter = std::make_shared<DisparityFilter>(_node, _parameters, _logger);
+    _filters.push_back(_depth_to_disparity_filter);
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::spatial_filter>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::temporal_filter>(), _parameters, _logger));
     _filters.push_back(std::make_shared<NamedFilter>(std::make_shared<rs2::hole_filling_filter>(), _parameters, _logger));
@@ -262,7 +267,45 @@ void BaseRealSenseNode::setupFilters()
     // Apply PointCloud filter before applying Align-depth as it requires original depth image not aligned-depth image.
     _filters.push_back(_pc_filter);
 
-    _align_depth_filter = std::make_shared<AlignDepthFilter>(std::make_shared<rs2::align>(RS2_STREAM_COLOR), update_align_depth_func, _parameters, _logger);
+    // rs2::align aligns depth to the first color frame in the set, which in dual RGB (D401/D405 raw dual RGB, D585 2C)
+    // is usually Color 2 and changes when a set lacks it. Give it only depth and the chosen color (_align_color_index),
+    // then put the aligned depth back in place of the original depth, as rs2::align does with the full set.
+    auto align = std::make_shared<rs2::align>(RS2_STREAM_COLOR);
+    auto align_to_chosen_color = std::make_shared<rs2::filter>([this, align](rs2::frame frame, rs2::frame_source& source)
+    {
+        auto frameset = frame.as<rs2::frameset>();
+        rs2::frame depth;
+        rs2::frame color;
+        if (frameset)
+        {
+            const int color_index = _align_color_index;
+            depth = frameset.first_or_default(RS2_STREAM_DEPTH, RS2_FORMAT_Z16);
+            for (auto it = frameset.begin(); it != frameset.end(); ++it)
+            {
+                auto f = *it;
+                if (f.get_profile().stream_type() == RS2_STREAM_COLOR && f.get_profile().stream_index() == color_index)
+                {
+                    color = f;
+                    break;
+                }
+            }
+        }
+        if (!depth || !color)
+        {
+            source.frame_ready(frame);
+            return;
+        }
+        rs2::frameset depth_and_color = source.allocate_composite_frame(std::vector<rs2::frame>{ depth, color });
+        rs2::frame aligned_depth = align->process(depth_and_color).get_depth_frame();
+        std::vector<rs2::frame> frames{ aligned_depth };
+        for (auto it = frameset.begin(); it != frameset.end(); ++it)
+        {
+            if ((*it).get() != depth.get())
+                frames.push_back(*it);
+        }
+        source.frame_ready(source.allocate_composite_frame(frames));
+    });
+    _align_depth_filter = std::make_shared<AlignDepthFilter>(align_to_chosen_color, update_align_depth_func, _parameters, _logger);
     _filters.push_back(_align_depth_filter);
 
     // Apply Colorizer filter after applying Align-Depth to get colorized aligned depth image.
@@ -632,14 +675,27 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
             clip_depth(original_depth_frame, _clipping_distance);
         }
 
-        rs2::video_frame original_color_frame = frameset.get_color_frame();
         rs2::video_frame original_infra2_frame = frameset.get_infrared_frame(2);
+
+        // Depth is aligned to the lowest enabled color index (see _align_color_index), the same one the align filter
+        // reads. Aligned depth and RGBD are published under that stream, and only when this set holds it.
+        const stream_index_pair aligned_color{ RS2_STREAM_COLOR, _align_color_index };
+        rs2::video_frame aligned_color_frame{ rs2::frame() };
+        for (auto it = frameset.begin(); it != frameset.end(); ++it)
+        {
+            if ((*it).get_profile().stream_type() == RS2_STREAM_COLOR && (*it).get_profile().stream_index() == aligned_color.second)
+            {
+                aligned_color_frame = (*it).as<rs2::video_frame>();
+                break;
+            }
+        }
 
         ROS_DEBUG("num_filters: %d", static_cast<int>(_filters.size()));
         for (auto filter_it : _filters)
         {
             frameset = filter_it->Process(frameset);
         }
+        _depth_to_disparity_filter->Publish(frameset, t, OPTICAL_FRAME_ID(DEPTH));
 
         ROS_DEBUG("List of frameset after applying filters: size: %d", static_cast<int>(frameset.size()));
         bool sent_depth_frame(false);
@@ -661,6 +717,10 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
                 publishLabeledPointCloud(f.as<rs2::labeled_points>(), t);
                 publishMetadata(f, t, OPTICAL_FRAME_ID(sip));
             }
+            else if (f.is<rs2::object_detection_frame>())
+            {
+                publishObjectDetection(f.as<rs2::object_detection_frame>(), t);
+            }
             else if (stream_type == RS2_STREAM_POINT_CLOUD)
             {
                 publishDevicePointCloud(f, t);
@@ -679,9 +739,9 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
                 {
                     if (sent_depth_frame) continue;
                     sent_depth_frame = true;
-                    if (original_color_frame && _align_depth_filter->is_enabled())
+                    if (aligned_color_frame && _align_depth_filter->is_enabled())
                     {
-                        publishFrame(f, t, COLOR, _depth_aligned_image, _depth_aligned_info_publisher, _depth_aligned_image_publishers, false);
+                        publishFrame(f, t, aligned_color, _depth_aligned_image, _depth_aligned_info_publisher, _depth_aligned_image_publishers, false);
                         continue;
                     }
                     if (original_infra2_frame && _align_depth_filter->is_enabled())
@@ -704,11 +764,11 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
 
             // Publish RGBD only if rgbd enabled and both depth and color frames exist.
             // On this line we already know original_depth_frame is valid.
-            if(_enable_rgbd && original_color_frame)
+            if(_enable_rgbd && aligned_color_frame)
             {
-                auto color_format = original_color_frame.get_profile().format();
+                auto color_format = aligned_color_frame.get_profile().format();
                 auto depth_format = original_depth_frame.get_profile().format();
-                publishRGBD(_images[COLOR], color_format, _depth_aligned_image[COLOR], depth_format, t);
+                publishRGBD(_images[aligned_color], color_format, _depth_aligned_image[aligned_color], depth_format, t, aligned_color);
             }  
         }
     }
@@ -717,6 +777,14 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
         ROS_DEBUG("Single device point cloud frame arrived. frame_number: %llu ; frame_TS: %f ; ros_TS(NSec): %lu",
                     frame.get_frame_number(), frame_time, t.nanoseconds());
         publishDevicePointCloud(frame, t);
+    }
+    else if (frame.get_profile().stream_type() == RS2_STREAM_POSE)
+    {
+        publishPoseFrame(frame, t);
+    }
+    else if (frame.is<rs2::object_detection_frame>())
+    {
+        publishObjectDetection(frame.as<rs2::object_detection_frame>(), t);
     }
     else if (frame.is<rs2::video_frame>())
     {
@@ -755,6 +823,54 @@ void BaseRealSenseNode::frame_callback(rs2::frame frame)
     if (_synced_imu_publisher)
         _synced_imu_publisher->Resume();
 } // frame_callback
+
+void BaseRealSenseNode::publishPoseFrame(rs2::frame f, const rclcpp::Time& t)
+{
+    if (!_odom_publisher)
+        return;
+    publishMetadata(f, t, FRAME_ID(POSE));
+    auto pose_frame = f.as<rs2::pose_frame>();
+    rs2_pose pose = pose_frame.get_pose_data();
+    if (pose.tracker_confidence == 0)  // the tracker has no pose to give (failed / not started)
+        return;
+
+    nav_msgs::msg::Odometry msg;
+    msg.header.stamp = t;
+    msg.header.frame_id = ODOM_FRAME_ID;
+    msg.child_frame_id = FRAME_ID(POSE);
+
+    auto p = pose_utils::cameraToRosVector(pose.translation.x, pose.translation.y, pose.translation.z);
+    auto q = pose_utils::cameraToRosQuaternion(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w);
+    // D585: the velocities are in the body frame, the frame of this child_frame_id
+    auto v = pose_utils::cameraToRosVector(pose.velocity.x, pose.velocity.y, pose.velocity.z);
+    auto w = pose_utils::cameraToRosVector(pose.angular_velocity.x, pose.angular_velocity.y, pose.angular_velocity.z);
+    msg.pose.pose.position.x = p[0]; msg.pose.pose.position.y = p[1]; msg.pose.pose.position.z = p[2];
+    msg.pose.pose.orientation.x = q[0]; msg.pose.pose.orientation.y = q[1]; msg.pose.pose.orientation.z = q[2]; msg.pose.pose.orientation.w = q[3];
+    msg.twist.twist.linear.x = v[0]; msg.twist.twist.linear.y = v[1]; msg.twist.twist.linear.z = v[2];
+    msg.twist.twist.angular.x = w[0]; msg.twist.twist.angular.y = w[1]; msg.twist.twist.angular.z = w[2];
+
+    // Unknown covariance is -1 in the first element; the device gives none for the twist
+    msg.twist.covariance[0] = -1;
+    msg.pose.covariance[0] = -1;
+    auto c = pose_frame.get_pose_covariance();
+    if (c.valid)
+    {
+        auto cov = pose_utils::cameraToRosCovariance(c.pose);
+        std::copy(cov.begin(), cov.end(), msg.pose.covariance.begin());
+    }
+
+    _odom_publisher->publish(msg);
+
+    if (_pose_tf_broadcaster)
+    {
+        geometry_msgs::msg::TransformStamped tf;
+        tf.header = msg.header;
+        tf.child_frame_id = msg.child_frame_id;
+        tf.transform.translation.x = p[0]; tf.transform.translation.y = p[1]; tf.transform.translation.z = p[2];
+        tf.transform.rotation = msg.pose.pose.orientation;
+        _pose_tf_broadcaster->sendTransform(tf);
+    }
+}
 
 void BaseRealSenseNode::multiple_message_callback(rs2::frame frame, imu_sync_method sync_method)
 {
@@ -838,21 +954,35 @@ rclcpp::Time BaseRealSenseNode::frameSystemTimeSec(rs2::frame frame)
 
 void BaseRealSenseNode::updateProfilesStreamCalibData(const std::vector<rs2::stream_profile>& profiles)
 {
-    std::shared_ptr<rs2::stream_profile> left_profile;
-    std::shared_ptr<rs2::stream_profile> right_profile;
+    // stream index: 1=left, 2=right, paired within one stream type. A pair gets the rectified-stereo convention: the
+    // right camera_info takes the left frame and the baseline in P. Infrared is rectified by the camera. Dual RGB
+    // color (D401/D405 raw dual RGB, D585 2C) is paired only when both streams are rectified (no distortion model);
+    // otherwise each color keeps its own frame.
+    std::map<rs2_stream, std::pair<std::shared_ptr<rs2::stream_profile>, std::shared_ptr<rs2::stream_profile>>> stereo;
     for (auto& profile : profiles)
     {
         if (profile.is<rs2::video_stream_profile>())
         {
             updateStreamCalibData(profile.as<rs2::video_stream_profile>());
 
-            // stream index: 1=left, 2=right
-            if (profile.stream_index() == 1) { left_profile = std::make_shared<rs2::stream_profile>(profile); }
-            if (profile.stream_index() == 2) { right_profile = std::make_shared<rs2::stream_profile>(profile);  }
+            if (profile.stream_index() == 1) { stereo[profile.stream_type()].first = std::make_shared<rs2::stream_profile>(profile); }
+            if (profile.stream_index() == 2) { stereo[profile.stream_type()].second = std::make_shared<rs2::stream_profile>(profile); }
         }
     }
-    if (left_profile && right_profile) {
-        updateExtrinsicsCalibData(left_profile->as<rs2::video_stream_profile>(), right_profile->as<rs2::video_stream_profile>());
+    auto is_rectified = [](const rs2::video_stream_profile& profile)
+    {
+        try { return profile.get_intrinsics().model == RS2_DISTORTION_NONE; }
+        catch (const std::exception&) { return false; }
+    };
+    for (auto& pair : stereo)
+    {
+        if (!pair.second.first || !pair.second.second)
+            continue;
+        auto left = pair.second.first->as<rs2::video_stream_profile>();
+        auto right = pair.second.second->as<rs2::video_stream_profile>();
+        if (pair.first == RS2_STREAM_COLOR && !(is_rectified(left) && is_rectified(right)))
+            continue;
+        updateExtrinsicsCalibData(left, right);
     }
 }
 
@@ -1261,6 +1391,25 @@ void BaseRealSenseNode::publishOccupancyFrame(rs2::frame f, const rclcpp::Time& 
     _occupancy_publisher->publish(msg);
 }
 
+void BaseRealSenseNode::publishObjectDetection(rs2::object_detection_frame od, const rclcpp::Time& t)
+{
+    if (!_object_detection_publisher)
+        return;
+    publishMetadata(od, t, _object_detection_frame_id);
+    if (0 == _object_detection_publisher->get_subscription_count())
+        return;
+
+    vision_msgs::msg::Detection2DArray msg;
+    msg.header.stamp = t;
+    msg.header.frame_id = _object_detection_frame_id;
+    for (unsigned int i = 0; i < od.get_detection_count(); ++i)
+    {
+        msg.detections.push_back(object_detection_utils::toDetection2D(od.get_detection(i)));
+        msg.detections.back().header = msg.header;
+    }
+    _object_detection_publisher->publish(msg);
+}
+
 void BaseRealSenseNode::publishLabeledPointCloud(rs2::labeled_points lpc, const rclcpp::Time& t)
 {
     if(!_labeled_pointcloud_publisher || 0 == _labeled_pointcloud_publisher->get_subscription_count())
@@ -1460,7 +1609,18 @@ void BaseRealSenseNode::publishFrame(
     }
 
     // Publish stream image
-    if (image_publishers.find(stream) != image_publishers.end())
+    if (stream_format == RS2_FORMAT_DISPARITY32)
+    {
+        // Disparity has its own topic, so this is an error only for those who wait for the depth image
+        if ((image_publishers.find(stream) != image_publishers.end()) &&
+            (0 != image_publishers.at(stream)->get_subscription_count()))
+        {
+            RCLCPP_ERROR_THROTTLE(_logger, *_node.get_clock(), 5000,
+                "Depth is in disparity format and can't be published. Set disparity_to_depth.enable to true to get depth images, "
+                "or read disparity from the depth/disparity topic.");
+        }
+    }
+    else if (image_publishers.find(stream) != image_publishers.end())
     {
         auto &image_publisher = image_publishers.at(stream);
         cv::Mat image_cv_matrix;
@@ -1559,7 +1719,8 @@ void BaseRealSenseNode::publishRGBD(
     const rs2_format& color_format,
     const cv::Mat& depth_cv_matrix,
     const rs2_format& depth_format,
-    const rclcpp::Time& t)
+    const rclcpp::Time& t,
+    const stream_index_pair& color)
 {
     if (_rgbd_publisher && 0 != _rgbd_publisher->get_subscription_count())
     {
@@ -1571,17 +1732,17 @@ void BaseRealSenseNode::publishRGBD(
 
         realsense2_camera_msgs::msg::RGBD::UniquePtr msg(new realsense2_camera_msgs::msg::RGBD());
 
-        msg->rgb_camera_info = _camera_info.at(COLOR);
+        msg->rgb_camera_info = _camera_info.at(color);
         msg->depth_camera_info = _camera_info.at(DEPTH);
 
         auto depth_stream_index_pair = DEPTH;
         if (_align_depth_filter->is_enabled())
         {
-            depth_stream_index_pair = COLOR;
-            msg->depth_camera_info = _camera_info.at(COLOR);
+            depth_stream_index_pair = color;
+            msg->depth_camera_info = _camera_info.at(color);
         }
 
-        bool rgb_message_filled = fillROSImageMsgAndReturnStatus(rgb_cv_matrix, COLOR, rgb_width, rgb_height, color_format, t, &msg->rgb);
+        bool rgb_message_filled = fillROSImageMsgAndReturnStatus(rgb_cv_matrix, color, rgb_width, rgb_height, color_format, t, &msg->rgb);
         if(!rgb_message_filled)
         {
             ROS_ERROR_STREAM("Failed to fill rgb message inside RGBD message");

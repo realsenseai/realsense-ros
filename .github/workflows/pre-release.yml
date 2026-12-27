@@ -7,7 +7,7 @@
 # distro build farm releases, hence "pre-release".
 #
 # NOTE: This workflow is informational only — do not add to required branch protection checks.
-# It may fail due to outdated librealsense2 on the ROS package servers.
+# It builds librealsense2 from its development branch, so before a release check that the ROS package servers have the required version.
 # The main CI workflow (main.yml) is the authoritative build check.
 #
 # This config uses industrial_ci (https://github.com/ros-industrial/industrial_ci.git).
@@ -53,6 +53,10 @@ jobs:
       BASEDIR: ${{ github.workspace }}/.work
       # industrial_ci defaults the prerelease host container to ros:noetic-ros-core (focal, EOL)
       DOCKER_IMAGE: ros:jazzy-ros-core
+      # ros2-development needs a newer librealsense2 than the one released to the ROS package servers
+      UPSTREAM_WORKSPACE: 'github:realsenseai/librealsense#development'
+      # ros_buildfarm compiles on one core and has no setting for it, so pass MAKEFLAGS to its build containers
+      BEFORE_RUN_PRERELEASE_SCRIPT: sed -i 's/ -e=TRAVIS=/ -e=MAKEFLAGS=-j4&/' "$WORKSPACE/prerelease_build_underlay.sh"
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 #v6.1.0

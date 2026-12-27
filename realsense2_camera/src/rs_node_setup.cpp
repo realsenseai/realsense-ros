@@ -167,6 +167,14 @@ void BaseRealSenseNode::setAvailableSensors()
             imu_callback_sync(frame, _imu_sync_method);
     };
 
+    // D585 Perception sensor: the pose is not part of the synced framesets, it goes straight to the publisher
+    std::function<void(rs2::frame)> perception_callback_function = [this, frame_callback_function](rs2::frame frame){
+        if (frame.is<rs2::pose_frame>())
+            frame_callback(frame);
+        else
+            frame_callback_function(frame);
+    };
+
     std::function<void(rs2::frame)> multiple_message_callback_function = [this](rs2::frame frame){multiple_message_callback(frame, _imu_sync_method);};
 
     std::function<void()> update_sensor_func = [this](){
@@ -196,6 +204,11 @@ void BaseRealSenseNode::setAvailableSensors()
             ROS_DEBUG_STREAM("Set " << module_name << " as ImuSensor.");
             rosSensor = std::make_unique<RosSensor>(sensor, _parameters, imu_callback_function, update_sensor_func, hardware_reset_func, _diagnostics_updater, _logger, false, _dev.is<playback>());
         }
+        else if (sensor.is<rs2::perception_sensor>())
+        {
+            ROS_DEBUG_STREAM("Set " << module_name << " as PerceptionSensor.");
+            rosSensor = std::make_unique<RosSensor>(sensor, _parameters, perception_callback_function, update_sensor_func, hardware_reset_func, _diagnostics_updater, _logger, _use_intra_process, _dev.is<playback>());
+        }
         else
         {
             ROS_WARN_STREAM("Module Name \"" << module_name << "\" does not define a callback.");
@@ -204,6 +217,9 @@ void BaseRealSenseNode::setAvailableSensors()
         _available_ros_sensors.push_back(std::move(rosSensor));
     }
 
+    // Start the Perception sensor first: in tracker mode the FW takes the pose before the other streams.
+    std::stable_partition(_available_ros_sensors.begin(), _available_ros_sensors.end(),
+                          [](const std::unique_ptr<RosSensor>& sensor) { return sensor->is<rs2::perception_sensor>(); });
 }
 
 void BaseRealSenseNode::setCallbackFunctions()
@@ -225,11 +241,23 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
             _info_publishers.erase(sip);
             _depth_aligned_image_publishers.erase(sip);
             _depth_aligned_info_publisher.erase(sip);
+            if (profile.stream_type() == RS2_STREAM_COLOR)
+            {
+                _enabled_color_indices.erase(profile.stream_index());
+                _align_color_index = _enabled_color_indices.empty() ? -1 : *_enabled_color_indices.begin();
+            }
             if(profile.stream_type() == RS2_STREAM_LABELED_POINT_CLOUD && _labeled_pointcloud_publisher)
             {
                 _labeled_pointcloud_publisher.reset();
             }
         }
+        else if (profile.is<rs2::pose_stream_profile>())
+        {
+            _odom_publisher.reset();
+            _pose_tf_broadcaster.reset();
+        }
+        else if (profile.is<rs2::perception_stream_profile>())
+            _object_detection_publisher.reset();
         else if (profile.is<rs2::motion_stream_profile>())
         {
             _is_accel_enabled = false;
@@ -243,9 +271,12 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
 
         if (_publish_tf)
         {
-            // The device point cloud is published in the depth optical frame: its TF is the depth one (see startUpdatedSensors).
+            // The device point cloud and the detections added a copy of the depth or Color TF (see startUpdatedSensors):
+            // each stream erases its own copy, so the frame stays in TF while another stream still uses it.
             if (profile.stream_type() == RS2_STREAM_POINT_CLOUD)
                 eraseTransformMsgs(DEPTH, _base_profile);
+            else if (profile.is<rs2::perception_stream_profile>())
+                eraseTransformMsgs({RS2_STREAM_COLOR, _object_detection_color_profile.stream_index()}, _object_detection_color_profile);
             else
                 eraseTransformMsgs(sip, profile);
         }
@@ -255,6 +286,14 @@ void BaseRealSenseNode::stopPublishers(const std::vector<stream_profile>& profil
 void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profiles, const RosSensor& sensor)
 {
     const std::string module_name(create_graph_resource_name(rs2_to_ros(sensor.get_info(RS2_CAMERA_INFO_NAME))));
+    // Depth is aligned to the lowest enabled color index: Color 0, or Color 1 (left imager, which depth is computed
+    // from) in dual RGB. Set it before the loop so only that color gets an aligned-depth publisher.
+    for (auto& profile : profiles)
+    {
+        if (profile.is<rs2::video_stream_profile>() && profile.stream_type() == RS2_STREAM_COLOR)
+            _enabled_color_indices.insert(profile.stream_index());
+    }
+    _align_color_index = _enabled_color_indices.empty() ? -1 : *_enabled_color_indices.begin();
     for (auto& profile : profiles)
     {
         stream_index_pair sip(profile.stream_type(), profile.stream_index());
@@ -336,7 +375,9 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                                     rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(info_qos), info_qos));
                 }
 
-                if (_align_depth_filter->is_enabled() && (sip != DEPTH) && sip.second < 2)
+                // Color: only the stream depth is aligned to (Color 1 in dual RGB, D401/D405 raw and D585 2C)
+                const bool is_aligned_target = (sip.first == RS2_STREAM_COLOR) ? (sip.second == _align_color_index) : (sip.second < 2);
+                if (_align_depth_filter->is_enabled() && (sip != DEPTH) && is_aligned_target)
                 {
                     std::stringstream aligned_image_raw, aligned_camera_info;
                     aligned_image_raw << "~/" << "aligned_depth_to_" << stream_name << "/image_raw";
@@ -367,6 +408,25 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                 }
             }
         }
+        else if (profile.is<rs2::pose_stream_profile>())
+        {
+            _odom_publisher = _node.create_publisher<nav_msgs::msg::Odometry>("~/odom/sample",
+                rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos));
+            if (_publish_tf)
+                _pose_tf_broadcaster = std::make_shared<tf2_ros::TransformBroadcaster>(_node);
+        }
+        else if (profile.is<rs2::perception_stream_profile>())
+        {
+            // Boxes are in pixels of the lowest Color stream: Color 0, or Color 1 in dual RGB (D585 2C)
+            for (auto&& ros_sensor : _available_ros_sensors)
+                for (auto&& p : ros_sensor->get_stream_profiles())
+                    if (p.stream_type() == RS2_STREAM_COLOR && (!_object_detection_color_profile
+                            || p.stream_index() < _object_detection_color_profile.stream_index()))
+                        _object_detection_color_profile = p;
+            _object_detection_frame_id = OPTICAL_FRAME_ID((stream_index_pair{RS2_STREAM_COLOR, _object_detection_color_profile.stream_index()}));
+            _object_detection_publisher = _node.create_publisher<vision_msgs::msg::Detection2DArray>("~/object_detection/detections",
+                rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos));
+        }
         else if (profile.is<rs2::motion_stream_profile>())
         {
             if(profile.stream_type() == RS2_STREAM_ACCEL)
@@ -395,7 +455,8 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
         _metadata_publishers[sip] = _node.create_publisher<realsense2_camera_msgs::msg::Metadata>(topic_metadata, 
             rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(info_qos), info_qos));
 
-        if (!((rs2::stream_profile)profile==(rs2::stream_profile)_base_profile))
+        // Object detection has no pose of its own (the SDK registers no extrinsics for it)
+        if (!((rs2::stream_profile)profile==(rs2::stream_profile)_base_profile) && !profile.is<rs2::perception_stream_profile>())
         {
 
             // intra-process do not support latched QoS, so we need to disable intra-process for this topic
@@ -545,9 +606,10 @@ void BaseRealSenseNode::startUpdatedSensors(const SensorChanges& changes)
                         std::lock_guard<std::mutex> lock_guard(_publish_tf_mutex);
                         for (auto &profile : wanted_profiles)
                         {
-                            // The device point cloud is published in the depth optical frame, which exists in TF even when
-                            // Depth is not streaming (enable_depth:=false).
-                            calcAndAppendTransformMsgs(profile.stream_type() == RS2_STREAM_POINT_CLOUD ? _base_profile : profile, _base_profile);
+                            // The device point cloud is published in the depth optical frame and the detections in the Color
+                            // optical frame: these frames exist in TF even when Depth or Color is not streaming.
+                            calcAndAppendTransformMsgs(profile.stream_type() == RS2_STREAM_POINT_CLOUD ? _base_profile
+                                : profile.is<rs2::perception_stream_profile>() ? _object_detection_color_profile : profile, _base_profile);
                         }
                     }
 

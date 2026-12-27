@@ -31,8 +31,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ros_distro: [humble, jazzy, kilted, lyrical]
+        ros_distro: [humble, jazzy, kilted, lyrical, rolling]
         include:
+        - ros_distro: 'rolling'
+          os: ubuntu-26.04
         - ros_distro: 'lyrical'
           os: ubuntu-26.04
         - ros_distro: 'kilted'
@@ -51,6 +53,12 @@ jobs:
           git cmake build-essential libusb-1.0-0-dev sudo file
         rosdep init || true
         rosdep update --rosdistro ${{ matrix.ros_distro }} --include-eol-distros
+
+    # Rolling packages sync more often than the ros:rolling-ros-core image is rebuilt. Without this,
+    # rosdep installs new packages on top of the image's older ones, and they may not work together.
+    - name: Upgrade the image's ROS packages
+      if: ${{ matrix.ros_distro == 'rolling' }}
+      run: apt-get upgrade -y
 
     - name: Setup ROS2 Workspace
       run: |
@@ -145,8 +153,6 @@ jobs:
         source $GITHUB_WORKSPACE/.venv/bin/activate
         python3 src/realsense-ros/realsense2_camera/scripts/rs2_test.py non_existent_file
 
-    # tf_ros_py are not avaialble
-    # TODO: check when we can run integration tests on rolling
     - name: Run integration tests
       shell: bash
       run: |

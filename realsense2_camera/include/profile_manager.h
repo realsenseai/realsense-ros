@@ -112,4 +112,14 @@ namespace realsense2_camera
         protected:
             std::map<stream_index_pair, std::shared_ptr<int> > _fps;
     };
+
+    // Streams with only an enable switch, off by default: the pose (single profile, beta API) and object detection
+    // (not an image; its first profile is opened).
+    class PoseProfilesManager : public ProfilesManager
+    {
+        public:
+            using ProfilesManager::ProfilesManager;
+            bool isWantedProfile(const rs2::stream_profile&) override { return true; }
+            void registerProfileParameters(std::vector<stream_profile> all_profiles, std::function<void()> update_sensor_func) override;
+    };
 }

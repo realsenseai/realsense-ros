@@ -453,6 +453,18 @@ void VideoProfilesManager::registerVideoSensorParams(std::set<stream_index_pair>
                 {
                     default_profile = sip_default_profiles[COLOR];
                 }
+                else
+                {
+                    // No Color 0 in dual RGB (D401/D405 raw dual RGB, D585 2C): take the lowest color index
+                    for (auto& sip_default_profile : sip_default_profiles)
+                    {
+                        if (sip_default_profile.first.first == RS2_STREAM_COLOR)
+                        {
+                            default_profile = sip_default_profile.second;
+                            break;
+                        }
+                    }
+                }
                 break;
             case RS2_STREAM_DEPTH:
                 if (sip_default_profiles.find(DEPTH) != sip_default_profiles.end())
@@ -631,6 +643,25 @@ void MotionProfilesManager::registerProfileParameters(std::vector<stream_profile
 
     registerSensorUpdateParam("enable_%s", checked_sips, _enabled_profiles, true, update_sensor_func);
     registerSensorQOSParam("%s_qos", checked_sips, _profiles_image_qos_str, HID_QOS);
+    registerSensorQOSParam("%s_info_qos", checked_sips, _profiles_info_qos_str, DEFAULT_QOS);
+}
+
+void PoseProfilesManager::registerProfileParameters(std::vector<stream_profile> all_profiles, std::function<void()> update_sensor_func)
+{
+    std::set<stream_index_pair> checked_sips, pose_sips, od_sips;
+    for (auto& profile : all_profiles)
+    {
+        if (profile.stream_type() != RS2_STREAM_POSE && !profile.is<rs2::perception_stream_profile>()) continue;
+        _all_profiles.push_back(profile);
+        stream_index_pair sip(profile.stream_type(), profile.stream_index());
+        checked_sips.insert(sip);
+        (profile.stream_type() == RS2_STREAM_POSE ? pose_sips : od_sips).insert(sip);
+    }
+    if (_all_profiles.empty()) return;
+
+    registerSensorUpdateParam("enable_%s", checked_sips, _enabled_profiles, false, update_sensor_func);
+    registerSensorQOSParam("%s_qos", pose_sips, _profiles_image_qos_str, HID_QOS);
+    registerSensorQOSParam("%s_qos", od_sips, _profiles_image_qos_str, DEFAULT_QOS);
     registerSensorQOSParam("%s_info_qos", checked_sips, _profiles_info_qos_str, DEFAULT_QOS);
 }
 
