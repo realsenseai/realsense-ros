@@ -475,6 +475,10 @@ if(BUILD_TESTING)
   target_include_directories(test_object_detection_utils PRIVATE include)
   target_link_libraries(test_object_detection_utils ${vision_msgs_TARGETS} realsense2::realsense2)
 
+  # Unit tests for the cross-stream hardware-clock elapsed-time helper
+  ament_add_gtest(test_time_utils test/unit/test_time_utils.cpp)
+  target_include_directories(test_time_utils PRIVATE include)
+
   find_package(ament_cmake_pytest REQUIRED)
   set(_pytest_folders
     test
