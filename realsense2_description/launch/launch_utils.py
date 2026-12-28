@@ -15,12 +15,24 @@
 import os
 import xacro
 import tempfile
+import warnings
 
 def to_urdf(xacro_path, parameters=None):
     """Convert the given xacro file to URDF file.
+
+    Deprecated since 4.60.2, will be removed in 4.61.0. Pass the URDF as a string in the
+    'robot_description' parameter of robot_state_publisher, see view_model.launch.py.
+
     * xacro_path -- the path to the xacro file
     * parameters -- to be used when xacro file is parsed.
     """
+    # FutureWarning, because Python hides DeprecationWarning from users of ros2 launch
+    warnings.warn(
+        "to_urdf() is deprecated since realsense2_description 4.60.2 and will be removed in 4.61.0. "
+        "Pass the URDF as a string in the 'robot_description' parameter of robot_state_publisher "
+        "instead, see view_model.launch.py.",
+        FutureWarning, stacklevel=2)
+
     with tempfile.NamedTemporaryFile(prefix="%s_" % os.path.basename(xacro_path), delete=False) as xacro_file:
         urdf_path = xacro_file.name
 
