@@ -85,7 +85,6 @@ def launch_static_transform_publisher_node(context : LaunchContext):
 def generate_launch_description():
     params1 = duplicate_params(rs_launch.configurable_parameters, '1')
     params2 = duplicate_params(rs_launch.configurable_parameters, '2')
-    launch_arg_names = {param['name'] for param in local_parameters + params1 + params2}
     return LaunchDescription(
         rs_launch.declare_configurable_parameters(local_parameters) +
         rs_launch.declare_configurable_parameters(params1) +
@@ -94,10 +93,10 @@ def generate_launch_description():
         OpaqueFunction(function=rs_launch.launch_setup,
                        kwargs = {'params'           : set_configurable_parameters(params1),
                                  'param_name_suffix': '1',
-                                 'launch_arg_names' : launch_arg_names}),
+                                 'all_suffixes'     : ('1', '2')}),
         OpaqueFunction(function=rs_launch.launch_setup,
                        kwargs = {'params'           : set_configurable_parameters(params2),
                                  'param_name_suffix': '2',
-                                 'launch_arg_names' : launch_arg_names}),
+                                 'all_suffixes'     : ('1', '2')}),
         OpaqueFunction(function=launch_static_transform_publisher_node)
     ])
