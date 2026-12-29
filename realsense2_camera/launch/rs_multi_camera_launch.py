@@ -88,9 +88,11 @@ def generate_launch_description():
         [
         OpaqueFunction(function=rs_launch.launch_setup,
                        kwargs = {'params'           : set_configurable_parameters(params1),
-                                 'param_name_suffix': '1'}),
+                                 'param_name_suffix': '1',
+                                 'all_suffixes'     : ('1', '2')}),
         OpaqueFunction(function=rs_launch.launch_setup,
                        kwargs = {'params'           : set_configurable_parameters(params2),
-                                 'param_name_suffix': '2'}),
+                                 'param_name_suffix': '2',
+                                 'all_suffixes'     : ('1', '2')}),
         OpaqueFunction(function=launch_static_transform_publisher_node)
     ])

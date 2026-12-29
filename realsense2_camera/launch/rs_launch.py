@@ -122,18 +122,18 @@ def yaml_to_dict(path_to_yaml):
     with open(path_to_yaml, "r") as f:
         return yaml.load(f, Loader=yaml.SafeLoader)
 
-def launch_setup(context, params, param_name_suffix=''):
+def launch_setup(context, params, param_name_suffix='', all_suffixes=('',)):
     _config_file = LaunchConfiguration('config_file' + param_name_suffix).perform(context)
     params_from_file = {} if _config_file == "''" else yaml_to_dict(_config_file)
 
     # Get list of supported parameters
     supported_params = set(param['name'] for param in configurable_parameters)
     
-    # Check for unsupported parameters in command line arguments
-    # Warn for any launch arguments not in supported_params
+    # Camera launch arguments use suffixes, while YAML keys stay unindexed.
+    supported_args = {name + suffix for name in supported_params for suffix in all_suffixes}
     for param_name in context.launch_configurations.keys():
-        if param_name not in supported_params:
-            print(f"\033[33mWarning: Parameter '{param_name}' is not supported. Supported parameters are:\n{sorted(supported_params)}\033[0m")
+        if param_name not in supported_args:
+            print(f"\033[33mWarning: Parameter '{param_name}' is not supported. Supported parameters are:\n{sorted(supported_args)}\033[0m")
     
     # Check for unsupported parameters in config file
     if params_from_file:
