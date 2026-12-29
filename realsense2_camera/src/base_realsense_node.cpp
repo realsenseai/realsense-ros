@@ -31,6 +31,7 @@
 #include "occupancy_grid_utils.h"
 #include "pose_utils.h"
 #include "object_detection_utils.h"
+#include "time_utils.h"
 
 using namespace realsense2_camera;
 
@@ -930,7 +931,7 @@ rclcpp::Time BaseRealSenseNode::frameSystemTimeSec(rs2::frame frame)
         }
         _previous_frame_time[stream_uid] = timestamp_ms;
 
-        double elapsed_camera_ns = millisecondsToNanoseconds(timestamp_ms - _camera_time_base);
+        double elapsed_camera_ns = clampedMillisecondsToNanoseconds(timestamp_ms - _camera_time_base);
 
         /*
         Fixing deprecated-declarations compilation error for EOL distro (foxy)

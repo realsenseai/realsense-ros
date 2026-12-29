@@ -22,13 +22,13 @@
 """Launch realsense2_camera node."""
 from launch import LaunchDescription
 import launch_ros.actions
+from launch_ros.parameter_descriptions import ParameterValue
 from launch.actions import OpaqueFunction
 from launch.substitutions import LaunchConfiguration, ThisLaunchFileDir
 import os
 import sys
 import pathlib
 import xacro
-import tempfile
 from ament_index_python.packages import get_package_share_directory
 sys.path.append(str(pathlib.Path(__file__).parent.absolute()))
 sys.path.append(os.path.join(get_package_share_directory('realsense2_camera'), 'launch'))
@@ -42,21 +42,6 @@ local_parameters = [{'name': 'camera_name',                  'default': 'camera'
                     {'name': 'pointcloud.enable',            'default': 'true', 'description': 'enable pointcloud'},
                    ]
 
-def to_urdf(xacro_path, parameters=None):
-    """Convert the given xacro file to URDF file.
-    * xacro_path -- the path to the xacro file
-    * parameters -- to be used when xacro file is parsed.
-    """
-    urdf_path = tempfile.mktemp(prefix="%s_" % os.path.basename(xacro_path))
-
-    # open and process file
-    doc = xacro.process_file(xacro_path, mappings=parameters)
-    # open the output file
-    out = xacro.open_output(urdf_path)
-    out.write(doc.toprettyxml(indent='  '))
-
-    return urdf_path
-
 def set_configurable_parameters(local_params):
     return dict([(param['name'], LaunchConfiguration(param['name'])) for param in local_params])
 
@@ -64,7 +49,9 @@ def set_configurable_parameters(local_params):
 def generate_launch_description():
     params = rs_launch.configurable_parameters
     xacro_path = os.path.join(get_package_share_directory('realsense2_description'), 'urdf', 'test_d455_camera.urdf.xacro')
-    urdf = to_urdf(xacro_path, {'use_nominal_extrinsics': 'true', 'add_plug': 'true'})
+    urdf = xacro.process_file(
+        xacro_path, mappings={'use_nominal_extrinsics': 'true', 'add_plug': 'true'}
+    ).documentElement.toxml()
     return LaunchDescription(
         rs_launch.declare_configurable_parameters(local_parameters) +
         rs_launch.declare_configurable_parameters(params) + 
@@ -87,6 +74,6 @@ def generate_launch_description():
             executable='robot_state_publisher',
             namespace='',
             output='screen',
-            arguments=[urdf]
+            parameters=[{'robot_description': ParameterValue(urdf, value_type=str)}]
         )
     ])
