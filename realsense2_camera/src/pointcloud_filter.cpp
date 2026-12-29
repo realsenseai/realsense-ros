@@ -203,7 +203,7 @@ void PointcloudFilter::Publish(rs2::points pc, const rclcpp::Time& t, const rs2:
         {
             float i(color_point->u);
             float j(color_point->v);
-            bool valid_color_pixel(i >= 0.f && i <=1.f && j >= 0.f && j <=1.f);
+            bool valid_color_pixel(i >= 0.f && i < 1.f && j >= 0.f && j < 1.f);
             bool valid_pixel(vertex->z > 0 && (valid_color_pixel || _allow_no_texture_points));
             if (valid_pixel || _ordered_pc)
             {
