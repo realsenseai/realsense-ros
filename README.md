@@ -719,13 +719,14 @@ The mask is part of the synced framesets (`enable_sync`, filters) like the other
 The classes are a Perception sensor option, published as a parameter:
 - `perception.segmentation_class`: the classes to segment, 1 floor, 2 person, 4 forklift (`1 << rs2_segmentation_class`), added together (e.g. 3 = floor and person), at least one. The range maximum is the classes the camera supports.
 
-It can change only while no Mapping stream (segmentation, occupancy, labeled point cloud or device point cloud) streams; set it at launch, or disable the stream first. The mask is one of the Mapping streams, so it streams instead of occupancy, labeled point cloud and the device point cloud, not beside them. Object Detection and Custom NN cannot run beside the mask either: the camera refuses them while the mask streams, and the mask while one of them streams.
+It can change only while no Mapping stream (segmentation, occupancy, labeled point cloud or device point cloud) streams; set it at launch in a `config_file` (rs_launch.py has no launch argument for it), or disable the stream first. The mask is one of the Mapping streams, so it streams instead of occupancy, labeled point cloud and the device point cloud, not beside them. Object Detection and Custom NN cannot run beside the mask either: the camera refuses them while the mask streams, and the mask while one of them streams.
 
-Known limits on FW 7.63.59102.19930:
-- Color and depth stream next to the mask at 640x360 and at the frame rate of the mask, 15 fps. With their default profiles, or with another frame rate, the camera refuses to start them (`VIDIOC_STREAMON` error) and the node does not start; with color at 640x360x30 the camera also disconnected from USB. Set their profiles as in the example below, or disable them.
-- In dual RGB (2C), next to *color1*, the mask gets frames only when it is opened after the first color frame (set `enable_segmentation` to true once color streams), and depth cannot stream together with the mask.
+Known limits:
+- Depth does not stream together with the mask: FW 7.63.59132.20323 refused every depth profile tried (640x360, 640x480 and 1280x720, 5 to 60 fps) with a `VIDIOC_STREAMON` error, and the node does not start. Turn depth off, as in the example below. There is no aligned depth or host pointcloud next to the mask either.
+- Color streams next to the mask at 640x360x15. With another frame rate FW 7.63.59102.19930 refused to start it, and with color at 640x360x30 the camera also disconnected from USB.
+- In dual RGB (2C), next to *color1*, the mask gets frames only when it is opened after the first color frame (set `enable_segmentation` to true once color streams).
 
-For example: `ros2 launch realsense2_camera rs_launch.py enable_segmentation:=true perception.segmentation_class:=1 rgb_camera.color_profile:=640x360x15 depth_module.depth_profile:=640x360x15`
+For example: `ros2 launch realsense2_camera rs_launch.py enable_segmentation:=true enable_depth:=false rgb_camera.color_profile:=640x360x15`
 
 <hr>
 
