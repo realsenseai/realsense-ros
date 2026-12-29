@@ -710,7 +710,7 @@ Set `enable_pose` at launch: the FW takes the pose before the other streams, so 
 ## Segmentation Mask Topic
 
 D585 with segmentation FW (needs a librealsense version with `RS2_STREAM_SEGMENTATION`) streams an RGB segmentation mask over USB. It is off by default (like the other Mapping streams); enabling it with `enable_segmentation:=true` adds:
-- `/camera/camera/segmentation/image_raw` (`sensor_msgs/Image`, `mono8`, 640x360 at 30 or 15 fps, set with `perception.segmentation_profile`): each pixel holds one class, not a set of flags: 0 none, 1 floor, 2 person, 3 forklift (`rs2_segmentation_class` + 1, or 0 for no class). The mask lines up pixel for pixel with the color image it is built from. There is no `camera_info`: the mask has no intrinsics of its own.
+- `/camera/camera/segmentation/image_raw` (`sensor_msgs/Image`, `mono8`, 640x360 at 15 fps, the only `perception.segmentation_profile`): each pixel holds one class, not a set of flags: 0 none, 1 floor, 2 person, 3 forklift (`rs2_segmentation_class` + 1, or 0 for no class). The mask lines up pixel for pixel with the color image it is built from. There is no `camera_info`: the mask has no intrinsics of its own.
 - `/camera/camera/segmentation/metadata`, with the classes the frame was built with (`segmentation_classes`), whether segmentation was applied (`segmentation_mode`: 0 not applied, 1 applied) and the color frame counter it was built from.
 - `/camera/camera/extrinsics/depth_to_segmentation` and a TF for the segmentation frame. librealsense has no extrinsics for the mask yet, so they are the identity (with a warning at startup): use the color frame the mask comes from instead.
 
@@ -722,10 +722,10 @@ The classes are a Perception sensor option, published as a parameter:
 It can change only while no Mapping stream (segmentation, occupancy, labeled point cloud or device point cloud) streams; set it at launch, or disable the stream first. The mask is one of the Mapping streams, so it streams instead of occupancy, labeled point cloud and the device point cloud, not beside them. Object Detection and Custom NN cannot run beside the mask either: the camera refuses them while the mask streams, and the mask while one of them streams.
 
 Known limits on FW 7.63.59102.19930:
-- Color and depth stream next to the mask at 640x360 and at the frame rate of the mask. With their default profiles, or with another frame rate, the camera refuses to start them (`VIDIOC_STREAMON` error) and the node does not start. Set their profiles as in the example below, or disable them.
+- Color and depth stream next to the mask at 640x360 and at the frame rate of the mask, 15 fps. With their default profiles, or with another frame rate, the camera refuses to start them (`VIDIOC_STREAMON` error) and the node does not start; with color at 640x360x30 the camera also disconnected from USB. Set their profiles as in the example below, or disable them.
 - In dual RGB (2C), next to *color1*, the mask gets frames only when it is opened after the first color frame (set `enable_segmentation` to true once color streams), and depth cannot stream together with the mask.
 
-For example: `ros2 launch realsense2_camera rs_launch.py enable_segmentation:=true perception.segmentation_class:=1 rgb_camera.color_profile:=640x360x30 depth_module.depth_profile:=640x360x30`
+For example: `ros2 launch realsense2_camera rs_launch.py enable_segmentation:=true perception.segmentation_class:=1 rgb_camera.color_profile:=640x360x15 depth_module.depth_profile:=640x360x15`
 
 <hr>
 
