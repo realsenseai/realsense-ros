@@ -12,7 +12,9 @@ PARTICULAR PURPOSE.  See the GNU General Public License for more details.
 You should have received a copy of the GNU General Public License along with 
 this program. If not, see <https://www.gnu.org/licenses/>.
 
-Unpacks a rosbag into its topics and messages
+Unpacks a rosbag into its topics and messages.
+Uncompressed and bz2 chunks need no extra packages. For lz4 chunks, install
+the Python lz4 package. Listing topics does not decompress any chunks.
 Uses the topic types to interpret the messages from each topic, 
 yielding dicts for each topic containing iterables for each field.
 By default unpacks all topics, but you can use any of the following keyword 
@@ -36,6 +38,7 @@ we would anyway need to take the resulting data and pick out the bits we wanted.
 
 #%%
 
+import bz2
 from struct import unpack
 from struct import error as structError
 from tqdm import tqdm
@@ -147,23 +150,47 @@ def readFile(filePathOrName):
 
 #%% Break chunks into msgs
 
+def _chunk_data(chunk):
+    """Decode once before applying message offsets to the uncompressed data."""
+    compression = chunk.get('compression', b'none')
+    if compression == b'none':
+        return chunk['data']
+    if compression == b'bz2':
+        decoder = bz2.BZ2Decompressor()
+    elif compression == b'lz4':
+        try:
+            from lz4.frame import LZ4FrameDecompressor
+        except ImportError as exc:
+            raise ImportError('Install the lz4 package to read LZ4 rosbag chunks') from exc
+        decoder = LZ4FrameDecompressor()
+    else:
+        raise ValueError(f'Unsupported rosbag compression: {compression!r}')
+
+    size = unpack('<I', chunk['size'])[0]
+    data = decoder.decompress(chunk['data'], max_length=size + 1)
+    if len(data) != size or not decoder.eof or decoder.unused_data:
+        raise ValueError(f'Incomplete rosbag chunk or incorrect uncompressed size ({size})')
+    return data
+
+
 def breakChunksIntoMsgs(chunks):
     global disable_bar
     msgs = [] 
     logging.debug('Breaking chunks into msgs ...')           
     for chunk in tqdm(chunks, position=0, leave=True, disable=disable_bar):
+        data = _chunk_data(chunk)
         for idx in chunk['ids']:
             ptr = idx[2]
-            headerLen = unpack('=l', chunk['data'][ptr:ptr+4])[0]
+            headerLen = unpack('=l', data[ptr:ptr+4])[0]
             ptr += 4
             # unpack the header into fields 
-            headerBytes = chunk['data'][ptr:ptr+headerLen]
+            headerBytes = data[ptr:ptr+headerLen]
             ptr += headerLen
             fields = unpackHeader(headerLen, headerBytes)
             # Read the record data
-            dataLen = unpack('=l', chunk['data'][ptr:ptr+4])[0]
+            dataLen = unpack('=l', data[ptr:ptr+4])[0]
             ptr += 4
-            fields['data'] = chunk['data'][ptr:ptr+dataLen]
+            fields['data'] = data[ptr:ptr+dataLen]
             fields['conn'] = unpack('=l', fields['conn'])[0]
             msgs.append(fields)
     return msgs
