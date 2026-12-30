@@ -339,10 +339,8 @@ void BaseRealSenseNode::startPublishers(const std::vector<stream_profile>& profi
                 //   Rectified formats  Y8 and Y8I for Left, Left & Right Luma
                 //   Unrectified raw (calibration) format: Y12I
                 // The D585 segmentation mask is Y8, but lines up with the (unrectified) color image it is built from
-                bool rectified_image = false;
-                if (profile.stream_type() == RS2_STREAM_DEPTH ||
-                    ((profile.format() == RS2_FORMAT_Y8 || profile.format() == RS2_FORMAT_Y8I) && profile.stream_type() != RS2_STREAM_SEGMENTATION))
-                    rectified_image = true;
+                const bool rectified_image = profile.stream_type() != RS2_STREAM_SEGMENTATION &&
+                    (profile.stream_type() == RS2_STREAM_DEPTH || profile.format() == RS2_FORMAT_Y8 || profile.format() == RS2_FORMAT_Y8I);
 
                 // adding "~/" to the topic name will add node namespace and node name to the topic
                 // see "Private Namespace Substitution Character" section on https://design.ros2.org/articles/topic_and_service_names.html
