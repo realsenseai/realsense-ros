@@ -22,79 +22,65 @@ In some cases, static info is repeated in each message; in which case a field ma
 This function imports the ros message type defined at:
 http://docs.ros.org/api/sensor_msgs/html/msg/PointCloud2.html
 
-For simplicity, we're currently directly unpacking the format that we are 
-encountering in the data, which is x,y,z,_,rgb,_,_,_ 
-each as 32-bit little-endian floats
+Coordinates are returned in row-major order as an N x 3 float32 array.
 """
 
-#%%
-
-
-from tqdm import tqdm
 import numpy as np
+from tqdm import tqdm
 
-from .common import unpackRosString, unpackRosUint8, unpackRosUint32, \
-                    unpackRosTimestamp
+from .common import unpackRosRows, unpackRosString, unpackRosTimestamp, unpackRosUint8, unpackRosUint32
+
+
+# sensor_msgs/PointField datatype codes.
+_FIELD_TYPES = {1: 'i1', 2: 'u1', 3: 'i2', 4: 'u2', 5: 'i4', 6: 'u4', 7: 'f4', 8: 'f8'}
+
+
+def _coordinates(data, ptr, height, width):
+    field_count, ptr = unpackRosUint32(data, ptr)
+    fields = {}
+    for _ in range(field_count):
+        name, ptr = unpackRosString(data, ptr)
+        offset, ptr = unpackRosUint32(data, ptr)
+        datatype, ptr = unpackRosUint8(data, ptr)
+        count, ptr = unpackRosUint32(data, ptr)
+        if name in ('x', 'y', 'z'):
+            if count != 1 or datatype not in _FIELD_TYPES or name in fields:
+                raise ValueError('Invalid PointCloud2 coordinate field: ' + name)
+            fields[name] = offset, _FIELD_TYPES[datatype]
+    if len(fields) != 3:
+        raise ValueError('PointCloud2 requires x, y and z fields')
+
+    big_endian, ptr = unpackRosUint8(data, ptr)
+    point_step, ptr = unpackRosUint32(data, ptr)
+    row_step, ptr = unpackRosUint32(data, ptr)
+    if not point_step:
+        raise ValueError('PointCloud2 requires a positive point_step')
+    payload = unpackRosRows(data, ptr, height, row_step, width * point_step)
+    points = np.empty((height, width, 3), dtype=np.float32)
+    for axis, name in enumerate(('x', 'y', 'z')):
+        offset, format_code = fields[name]
+        dtype = np.dtype(('>' if big_endian else '<') + format_code)
+        if offset + dtype.itemsize > point_step:
+            raise ValueError('PointCloud2 field exceeds point_step: ' + name)
+        points[:, :, axis] = np.ndarray(
+            (height, width), dtype=dtype, buffer=payload, offset=offset,
+            strides=(row_step, point_step))
+    return points.reshape(-1, 3)
+
 
 def importTopic(msgs, **kwargs):
-    '''
-    ros message is defined here:
-        http://docs.ros.org/api/geometry_msgs/html/msg/PoseStamped.html
-    the result is are np arrays of float64 for:
-        rotQ (4 cols, quaternion)
-        angV (3 cols)
-        acc (3 cols)
-        mag (3 cols)
-        temp (1 cols) - but I'll probably ignore this to start with
-    '''
-    #tempAll = np.zeros((sizeOfArray, 1), dtype=np.float64)
-    #for msg in tqdm(msgs, position=0, leave=True):
-    disable_bar = kwargs.get('disable_bar')
     tsByMessage = []
     pointsByMessage = []
-    for msg in tqdm(msgs, disable=disable_bar):
-        
+    for msg in tqdm(msgs, disable=kwargs.get('disable_bar')):
         data = msg['data']
-        ptr = 0
-        seq, ptr = unpackRosUint32(data, ptr)
-        ts, ptr = unpackRosTimestamp(data, ptr)
-        frame_id, ptr = unpackRosString(data, ptr)
+        ts, ptr = unpackRosTimestamp(data, 4)
+        _, ptr = unpackRosString(data, ptr)
         height, ptr = unpackRosUint32(data, ptr)
-        width, ptr = unpackRosUint32(data, ptr) 
+        width, ptr = unpackRosUint32(data, ptr)
+        if width and height:
+            pointsByMessage.append(_coordinates(data, ptr, height, width))
+            tsByMessage.append(np.full(width * height, ts, dtype=np.float64))
 
-        if width > 0 and height > 0:
-
-            arraySize, ptr = unpackRosUint32(data, ptr)
-            for element in range(arraySize):
-                # Move through the field definitions - we'll ignore these
-                # until we encounter a file that uses a different set
-                name, ptr = unpackRosString(data, ptr)
-                offset, ptr = unpackRosUint32(data, ptr)
-                datatype, ptr = unpackRosUint8(data, ptr)
-                count, ptr = unpackRosUint32(data, ptr)
-        
-            isBigendian, ptr = unpackRosUint8(data, ptr)
-            pointStep, ptr = unpackRosUint32(data, ptr)
-            rowStep, ptr = unpackRosUint32(data, ptr)
-
-            numPoints = width * height
-            points = np.empty((numPoints, 3), dtype=np.float32)
-            arraySize, ptr = unpackRosUint32(data, ptr)
-            # assert arraySize = width*height
-            for x in range(width):
-                for y in range(height):            
-                    points[x*height + y, :] = np.frombuffer(data[ptr:ptr+12], dtype=np.float32)
-                    ptr += pointStep
-            pointsByMessage.append(points)
-            tsByMessage.append(np.ones((numPoints), dtype=np.float64) * ts)
-    if not pointsByMessage: # None of the messages contained any points
+    if not pointsByMessage:
         return None
-    points = np.concatenate(pointsByMessage)        
-    ts = np.concatenate(tsByMessage)        
-    
-    # Crop arrays to number of events
-    outDict = {
-        'ts': ts,
-        'point': points,
-        }
-    return outDict
+    return {'ts': np.concatenate(tsByMessage), 'point': np.concatenate(pointsByMessage)}

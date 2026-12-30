@@ -66,3 +66,13 @@ def unpackRosTimestamp(data, ptr):
     timeS, timeNs = unpack('=LL', data[ptr:ptr+8])
     timeFloat = np.float64(timeS)+np.float64(timeNs)*0.000000001 
     return timeFloat, ptr+8
+
+
+def unpackRosRows(data, ptr, height, row_step, min_row_step):
+    """Read a length-prefixed sensor buffer, including any row padding."""
+    size, ptr = unpackRosUint32(data, ptr)
+    if row_step < min_row_step:
+        raise ValueError('Row stride is shorter than the declared sensor row')
+    if size != height * row_step or size > len(data) - ptr:
+        raise ValueError('Sensor buffer length does not match height and row stride')
+    return memoryview(data)[ptr:ptr + size]
