@@ -73,6 +73,8 @@ def unpackRosRows(data, ptr, height, row_step, min_row_step):
     size, ptr = unpackRosUint32(data, ptr)
     if row_step < min_row_step:
         raise ValueError('Row stride is shorter than the declared sensor row')
-    if size != height * row_step or size > len(data) - ptr:
+    if size != height * row_step:
         raise ValueError('Sensor buffer length does not match height and row stride')
+    if size > len(data) - ptr:
+        raise ValueError(f'Truncated sensor buffer: expected {size} bytes, got {len(data) - ptr}')
     return memoryview(data)[ptr:ptr + size]

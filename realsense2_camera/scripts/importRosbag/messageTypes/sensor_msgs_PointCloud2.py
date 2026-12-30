@@ -22,7 +22,8 @@ In some cases, static info is repeated in each message; in which case a field ma
 This function imports the ros message type defined at:
 http://docs.ros.org/api/sensor_msgs/html/msg/PointCloud2.html
 
-Coordinates are returned in row-major order as an N x 3 float32 array.
+Coordinates are returned in row-major order as an N x 3 array. FLOAT64
+or 32-bit integer coordinates promote the usual float32 output to float64.
 """
 
 import numpy as np
@@ -55,8 +56,10 @@ def _coordinates(data, ptr, height, width):
     row_step, ptr = unpackRosUint32(data, ptr)
     if not point_step:
         raise ValueError('PointCloud2 requires a positive point_step')
-    payload = unpackRosRows(data, ptr, height, row_step, width * point_step)
-    points = np.empty((height, width, 3), dtype=np.float32)
+    # The final is_dense byte is not part of the point data.
+    payload = unpackRosRows(memoryview(data)[:-1], ptr, height, row_step, width * point_step)
+    output_type = np.result_type(np.float32, *(np.dtype(code) for _, code in fields.values()))
+    points = np.empty((height, width, 3), dtype=output_type)
     for axis, name in enumerate(('x', 'y', 'z')):
         offset, format_code = fields[name]
         dtype = np.dtype(('>' if big_endian else '<') + format_code)

@@ -71,6 +71,27 @@ class SensorLayoutTests(unittest.TestCase):
         result = decode('PointCloud2', body)
         np.testing.assert_array_equal(result['point'], [[-2, 3.25, -1.5]])
 
+    def test_large_integer_and_double_coordinates_keep_their_precision(self):
+        values = (2**24 + 1, 1.0 + 2**-32, -0.5)
+        fields = b''.join(string(name) + struct.pack('<IBI', offset, datatype, 1)
+                          for name, offset, datatype in [('x', 0, 6), ('y', 4, 8), ('z', 12, 7)])
+        for order in ('<', '>'):
+            payload = struct.pack(order + 'Idf', *values)
+            body = (struct.pack('<III', 1, 1, 3) + fields
+                    + struct.pack('<BIII', order == '>', 16, 16, 16) + payload + b'\x01')
+            points = decode('PointCloud2', body)['point']
+            self.assertEqual(points.dtype, np.float64)
+            np.testing.assert_array_equal(points, [values])
+
+    def test_short_payload_is_distinct_from_inconsistent_dimensions(self):
+        with self.assertRaisesRegex(ValueError, 'height'):
+            decode('Image', image('mono16', 4, bytes(7)))
+        with self.assertRaisesRegex(ValueError, 'Truncated'):
+            decode('Image', image('mono16', 4, bytes(8))[:-1])
+        xyz = [('x', 0), ('y', 4), ('z', 8)]
+        with self.assertRaisesRegex(ValueError, 'Truncated'):
+            decode('PointCloud2', cloud(xyz, bytes(72))[:-2] + b'\x01')
+
     def test_invalid_layout_is_rejected_before_reading(self):
         xyz = [('x', 0), ('y', 4), ('z', 8)]
         for kind, body in [
