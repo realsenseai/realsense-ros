@@ -55,6 +55,7 @@ Note: A redirection from the previous name IntelRealSense is currently in place,
      * [Extrinsics from sensor A to sensor B](#extrinsics-from-sensor-a-to-sensor-b)
      * [Topics](#published-topics)
      * [Pose Odometry Topic](#pose-odometry-topic)
+     * [Segmentation Mask Topic](#segmentation-mask-topic)
      * [RGBD Topic](#rgbd-topic)
      * [Diagnostics Topic](#diagnostics-topic)
      * [RViz2 Plugin](#rviz2-plugin)
@@ -703,6 +704,24 @@ Enabling it with `enable_pose:=true` adds:
 With the pose, the FW streams depth and color only at 848x480x30 (verified at 848x480x30; larger ones such as 1280x720 time out, which shows as `Frames didn't arrived` warnings) and does not deliver accel/gyro.
 For example: `enable_pose:=true depth_module.depth_profile:=848x480x30 rgb_camera.color_profile:=848x480x30`
 Set `enable_pose` at launch: the FW takes the pose before the other streams, so enabling it while depth or color already stream fails with `Tracker started but sent no pose` (the other streams keep running).
+
+<hr>
+
+## Segmentation Mask Topic
+
+Segmentation mask of the D585, published on `segmentation/image_raw` (`mono8`, 640x360 at 15 fps). It lines up pixel for pixel with the color image, and each pixel holds one class: 0 none, 1 floor, 2 person, 3 forklift.
+
+These parameters control the mask:
+
+- `enable_segmentation`: enable/disable the mask, changeable during runtime (off by default)
+- `perception.segmentation_class`: classes to detect, as a sum of 1 floor, 2 person, 4 forklift. Changeable only while the mask is off
+
+Depth cannot stream together with the mask, and color must be 640x360x15.
+
+Example:
+```
+ros2 launch realsense2_camera rs_launch.py enable_segmentation:=true enable_depth:=false rgb_camera.color_profile:=640x360x15
+```
 
 <hr>
 
