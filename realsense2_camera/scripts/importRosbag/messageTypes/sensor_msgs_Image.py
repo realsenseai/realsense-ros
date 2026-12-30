@@ -28,7 +28,18 @@ http://docs.ros.org/api/sensor_msgs/html/msg/Image.html
 from tqdm import tqdm
 import numpy as np
 
-from .common import unpackRosString, unpackRosUint32, unpackRosUint8, unpackRosTimestamp
+from .common import unpackRosRows, unpackRosString, unpackRosUint32, unpackRosUint8, unpackRosTimestamp
+
+
+# Native element type and channel count in the original image encoding.
+_ENCODINGS = {
+    'mono8': (np.uint8, 1), '8UC1': (np.uint8, 1),
+    'mono16': (np.uint16, 1), '16UC1': (np.uint16, 1),
+    '16SC1': (np.int16, 1), '32FC1': (np.float32, 1),
+    'bgr8': (np.uint8, 3), 'rgb8': (np.uint8, 3),
+    'bgra8': (np.uint8, 4), 'rgba8': (np.uint8, 4),
+}
+
 
 def importTopic(msgs, **kwargs):
     '''
@@ -56,46 +67,19 @@ def importTopic(msgs, **kwargs):
         width, ptr = unpackRosUint32(data, ptr)
         fmtString, ptr = unpackRosString(data, ptr)
         isBigendian, ptr = unpackRosUint8(data, ptr)
-        if isBigendian:
-            print('data is bigendian, but it doesn''t matter')            
-        step, ptr = unpackRosUint32(data, ptr) # not used
-        arraySize, ptr = unpackRosUint32(data, ptr)
-        # assert arraySize == height*width
-        
-        # The pain of writing this scetion will continue to increase until it
-        # matches this reference implementation:
-        # http://docs.ros.org/jade/api/sensor_msgs/html/image__encodings_8h_source.html
-        if fmtString in ['mono8', '8UC1']:
-            frameData = np.frombuffer(data[ptr:ptr+height*width],np.uint8)
-            depth = 1
-        elif fmtString in ['mono16', '16UC1']:
-            frameData = np.frombuffer(data[ptr:ptr+height*width*2],np.uint16)
-            depth = 1
-        elif fmtString in ['bgr8', 'rgb8']:
-            frameData = np.frombuffer(data[ptr:ptr+height*width*3],np.uint8)
-            depth = 3
-        elif fmtString in ['bgra8', 'rgba8']:
-            frameData = np.frombuffer(data[ptr:ptr+height*width*4],np.uint8)
-            depth = 4
-        elif fmtString == '16SC1':
-            frameData = np.frombuffer(data[ptr:ptr+height*width*2],np.int16)
-            depth = 1
-        elif fmtString == '32FC1':
-            frameData = np.frombuffer(data[ptr:ptr+height*width*4],np.float32)
-            depth = 1
-        else:
+        step, ptr = unpackRosUint32(data, ptr)
+        if fmtString not in _ENCODINGS:
             print('image format not supported:' + fmtString)
             return None
-        if depth > 1:
-            frameData = frameData.reshape(height, width, depth)
-        else:
-            frameData = frameData.reshape(height, width)
-            
-        framesAll.append(frameData)
-    numEvents = idx + 1
-    # Crop arrays to number of events
-    tsAll = tsAll[:numEvents]
-    outDict = {
-        'ts': tsAll,
-        'frames': framesAll}
-    return outDict
+
+        native, channels = _ENCODINGS[fmtString]
+        dtype = np.dtype(native).newbyteorder('>' if isBigendian else '<')
+        pixel_step = channels * dtype.itemsize
+        payload = unpackRosRows(data, ptr, height, step, width * pixel_step)
+        frame = np.ndarray((height, width, channels), dtype=dtype, buffer=payload,
+                           strides=(step, pixel_step, dtype.itemsize))
+        if channels == 1:
+            frame = frame[:, :, 0]
+        framesAll.append(np.ascontiguousarray(frame, dtype=native))
+
+    return {'ts': tsAll[:len(framesAll)], 'frames': framesAll}
