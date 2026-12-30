@@ -42,6 +42,23 @@ class ChunkCompressionTest(unittest.TestCase):
         messages = bag.breakChunksIntoMsgs([chunk(b'lz4', compress)])
         self.assertEqual([msg['data'] for msg in messages], [b'next', b'frame' * 200])
 
+    def test_roslz4_chunk(self):
+        # ROS Noetic roslz4_buffToBuffCompress on chunk(b'lz4', bytes)['data']
+        # with block size ID 6, as used by rosbag_storage's LZ4Stream.
+        frame = bytes.fromhex(
+            '04224d186460852e000000ff0b0d00000009000000636f6e6e3d07000000'
+            'e80300006672616d650500ffffffd30dfd0380040000006e6578740000000019927e36'
+        )
+        compressed = chunk(b'lz4', lambda data: frame)
+        try:
+            messages = bag.breakChunksIntoMsgs([compressed])
+        except ImportError:
+            self.skipTest('optional lz4 package is not installed')
+        self.assertEqual([msg['data'] for msg in messages], [b'next', b'frame' * 200])
+        for trailing in (b'extra', frame):
+            with self.subTest(size=len(trailing)), self.assertRaisesRegex(ValueError, 'chunk'):
+                bag.breakChunksIntoMsgs([{**compressed, 'data': frame + trailing}])
+
     def test_corrupt_bz2_keeps_the_decoder_error(self):
         self.check_corrupt_frame(b'bz2', bz2.compress, OSError)
 
