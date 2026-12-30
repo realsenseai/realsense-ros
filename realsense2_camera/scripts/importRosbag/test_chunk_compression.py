@@ -42,6 +42,23 @@ class ChunkCompressionTest(unittest.TestCase):
         messages = bag.breakChunksIntoMsgs([chunk(b'lz4', compress)])
         self.assertEqual([msg['data'] for msg in messages], [b'next', b'frame' * 200])
 
+    def test_corrupt_bz2_keeps_the_decoder_error(self):
+        self.check_corrupt_frame(b'bz2', bz2.compress, OSError)
+
+    def test_corrupt_lz4_keeps_the_decoder_error(self):
+        try:
+            from lz4.frame import compress
+        except ImportError:
+            self.skipTest('optional lz4 package is not installed')
+        self.check_corrupt_frame(b'lz4', compress, RuntimeError)
+
+    def check_corrupt_frame(self, codec, compress, error):
+        corrupt = chunk(codec, compress)
+        corrupt['data'] = b'\x00' + corrupt['data'][1:]
+        with self.assertRaisesRegex(ValueError, codec.decode() + '.*chunk') as caught:
+            bag.breakChunksIntoMsgs([corrupt])
+        self.assertIsInstance(caught.exception.__cause__, error)
+
     def test_lz4_dependency_is_optional(self):
         with patch.dict(sys.modules, {'lz4.frame': None}):
             with self.assertRaisesRegex(ImportError, 'lz4'):

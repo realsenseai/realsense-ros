@@ -167,7 +167,10 @@ def _chunk_data(chunk):
         raise ValueError(f'Unsupported rosbag compression: {compression!r}')
 
     size = unpack('<I', chunk['size'])[0]
-    data = decoder.decompress(chunk['data'], max_length=size + 1)
+    try:
+        data = decoder.decompress(chunk['data'], max_length=size + 1)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(f"Cannot decompress {compression.decode()} rosbag chunk") from exc
     if len(data) != size or not decoder.eof or decoder.unused_data:
         raise ValueError(f'Incomplete rosbag chunk or incorrect uncompressed size ({size})')
     return data
