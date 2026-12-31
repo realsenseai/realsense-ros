@@ -37,8 +37,8 @@ NOTE - this code is similar to geometry_msgs_TransformStamped
 from tqdm import tqdm
 import numpy as np
 
-from .common import unpackRosString, unpackRosTimestamp, \
-                    unpackRosFloat64Array, unpackRosUint32
+from .common import unpackRosUint32
+from .geometry_msgs_TransformStamped import unpack_transform_stamped
 
 def importTopic(msgs, **kwargs):
     #if 'Stamped' not in kwargs.get('messageType', 'Stamped'):
@@ -58,13 +58,11 @@ def importTopic(msgs, **kwargs):
                 tsAll = np.append(tsAll, np.zeros((sizeOfArray), dtype=np.float64))
                 poseAll = np.concatenate((poseAll, np.zeros((sizeOfArray, 7), dtype=np.float64)))
                 sizeOfArray *= 2
-            seq, ptr = unpackRosUint32(data, ptr)
-            tsAll[idx], ptr = unpackRosTimestamp(data, ptr)
-            frame_id, ptr = unpackRosString(data, ptr)
-            frameIdAll.append(frame_id)
-            child_frame_id, ptr = unpackRosString(data, ptr)
-            childFrameIdAll.append(child_frame_id)
-            poseAll[idx, :], ptr = unpackRosFloat64Array(data, 7, ptr)
+            stamp, parent, child, transform, ptr = unpack_transform_stamped(data, ptr)
+            tsAll[idx] = stamp
+            frameIdAll.append(parent)
+            childFrameIdAll.append(child)
+            poseAll[idx, :] = transform
             idx += 1
     # Crop arrays to number of events
     numEvents = idx

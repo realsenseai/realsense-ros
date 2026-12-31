@@ -71,7 +71,8 @@ def importTopic(topic, **kwargs):
     elif topicType == 'sensor_msgs_Image': topicDict = import_sensor_msgs_Image(msgs, **kwargs)
     elif topicType == 'sensor_msgs_Imu': topicDict = import_sensor_msgs_Imu(msgs, **kwargs)
     elif topicType == 'sensor_msgs_PointCloud2': topicDict = import_sensor_msgs_PointCloud2(msgs, **kwargs)
-    elif topicType == 'tf_tfMessage': topicDict = import_tf_tfMessage(msgs, **kwargs)
+    elif topicType in ('tf_tfMessage', 'tf2_msgs_TFMessage'):
+        topicDict = import_tf_tfMessage(msgs, **kwargs)
     else: 
         return None
     if topicDict:
