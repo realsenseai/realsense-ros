@@ -27,7 +27,7 @@ where the cols are x, y, z, q-w, q-x, q-y, q-z, (i.e. quaternion orientation)
 
 NOTE: QUATERNION ORDER GETS MODIFIED from xyzw to wxyz
 
-NOTE - this code is identical to geometry_msgs_PoseStamped
+The child frame string precedes the transform, unlike a PoseStamped.
 """
 
 #%%
@@ -35,7 +35,19 @@ NOTE - this code is identical to geometry_msgs_PoseStamped
 from tqdm import tqdm
 import numpy as np
 
-from .common import unpackRosString, unpackRosTimestamp, unpackRosFloat64Array
+from .common import unpackRosString, unpackRosTimestamp
+
+
+def unpack_transform_stamped(data, ptr, pose):
+    """Decode both frame IDs and write the seven transform values into pose."""
+    stamp, ptr = unpackRosTimestamp(data, ptr + 4)  # Skip Header.seq
+    parent, ptr = unpackRosString(data, ptr)
+    child, ptr = unpackRosString(data, ptr)
+    # Require all seven values. A short one-element array would broadcast.
+    transform = np.frombuffer(data, dtype='<f8', count=7, offset=ptr)
+    pose[:] = transform
+    return stamp, parent, child, ptr + transform.nbytes
+
 
 def importTopic(msgs, **kwargs):
     #if 'Stamped' not in kwargs.get('messageType', 'Stamped'):
@@ -50,11 +62,7 @@ def importTopic(msgs, **kwargs):
             poseAll = np.concatenate((poseAll, np.zeros((sizeOfArray, 7), dtype=np.float64)))
             sizeOfArray *= 2
         # TODO: maybe implement kwargs['useRosMsgTimestamps']
-        data = msg['data']
-        #seq = unpack('=L', data[0:4])[0]
-        tsAll[idx], ptr = unpackRosTimestamp(data, 4)
-        frame_id, ptr = unpackRosString(data, ptr)
-        poseAll[idx, :], _ = unpackRosFloat64Array(data, 7, ptr)
+        tsAll[idx], _, _, _ = unpack_transform_stamped(msg['data'], 0, poseAll[idx])
     # Crop arrays to number of events
     numEvents = idx + 1
     tsAll = tsAll[:numEvents]
