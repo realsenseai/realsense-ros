@@ -38,14 +38,15 @@ import numpy as np
 from .common import unpackRosString, unpackRosTimestamp
 
 
-def unpack_transform_stamped(data, ptr):
-    """Read one ROS 1 TransformStamped, including both variable-length frame IDs."""
+def unpack_transform_stamped(data, ptr, pose):
+    """Decode both frame IDs and write the seven transform values into pose."""
     stamp, ptr = unpackRosTimestamp(data, ptr + 4)  # Skip Header.seq
     parent, ptr = unpackRosString(data, ptr)
     child, ptr = unpackRosString(data, ptr)
     # Require all seven values. A short one-element array would broadcast.
     transform = np.frombuffer(data, dtype='<f8', count=7, offset=ptr)
-    return stamp, parent, child, transform, ptr + transform.nbytes
+    pose[:] = transform
+    return stamp, parent, child, ptr + transform.nbytes
 
 
 def importTopic(msgs, **kwargs):
@@ -61,9 +62,7 @@ def importTopic(msgs, **kwargs):
             poseAll = np.concatenate((poseAll, np.zeros((sizeOfArray, 7), dtype=np.float64)))
             sizeOfArray *= 2
         # TODO: maybe implement kwargs['useRosMsgTimestamps']
-        stamp, _, _, transform, _ = unpack_transform_stamped(msg['data'], 0)
-        tsAll[idx] = stamp
-        poseAll[idx, :] = transform
+        tsAll[idx], _, _, _ = unpack_transform_stamped(msg['data'], 0, poseAll[idx])
     # Crop arrays to number of events
     numEvents = idx + 1
     tsAll = tsAll[:numEvents]

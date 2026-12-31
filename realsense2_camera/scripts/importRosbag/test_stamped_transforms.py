@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from importRosbag import importRosbag as bag
+from . import importRosbag as bag
 
 
 def ros_string(value):
@@ -39,6 +39,17 @@ class StampedTransformTest(unittest.TestCase):
                     np.testing.assert_array_equal(batch[key], single[key])
                 self.assertEqual(batch['frameId'].tolist(), ['base'] * 3)
                 self.assertEqual(batch['childFrameId'].tolist(), children)
+
+    def test_decoded_points_are_writable_and_independent(self):
+        record = stamped('link', 2)
+        for kind, payload in (
+            ('geometry_msgs/TransformStamped', record),
+            ('tf2_msgs/TFMessage', struct.pack('<I', 1) + record),
+        ):
+            with self.subTest(kind=kind):
+                data = decode(kind, [payload, payload])
+                data['point'][0, 0] = 5.
+                np.testing.assert_array_equal(data['point'][:, 0], [5., 2.])
 
     def test_partial_transform_is_not_broadcast_to_seven_values(self):
         truncated = stamped('link', 0)[:-48]

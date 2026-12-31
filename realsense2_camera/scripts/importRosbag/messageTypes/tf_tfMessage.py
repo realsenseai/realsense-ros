@@ -58,11 +58,9 @@ def importTopic(msgs, **kwargs):
                 tsAll = np.append(tsAll, np.zeros((sizeOfArray), dtype=np.float64))
                 poseAll = np.concatenate((poseAll, np.zeros((sizeOfArray, 7), dtype=np.float64)))
                 sizeOfArray *= 2
-            stamp, parent, child, transform, ptr = unpack_transform_stamped(data, ptr)
-            tsAll[idx] = stamp
+            tsAll[idx], parent, child, ptr = unpack_transform_stamped(data, ptr, poseAll[idx])
             frameIdAll.append(parent)
             childFrameIdAll.append(child)
-            poseAll[idx, :] = transform
             idx += 1
     # Crop arrays to number of events
     numEvents = idx
